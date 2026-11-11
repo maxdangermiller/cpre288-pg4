@@ -13,6 +13,8 @@
 #include "servo.h"
 #include "adc.h"
 #include "ping.h"
+#include "music.h"
+
 
 
 static SensorData_t sensor_data_ptr[SCAN_STEPS];
@@ -54,6 +56,11 @@ int main(void) {
     ping_init();
     servo_init();
     move_init(&cyBot);
+
+	oi_t* sensor = oi_alloc();
+ 	oi_init(sensor); 
+	load_songs();
+	oi_play_song(1); //plays song #1 REMOVE LATER
 
     // servo_cal();
     
