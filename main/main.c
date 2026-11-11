@@ -4,8 +4,7 @@
  * @author Max Miller, Miles Davis
  */
 
-#include "handle_data.h"
-#include "handle_scan.h"
+#include "scan.h"
 #include "open_interface.h"
 #include "movement.h"
 #include "timer.h"
@@ -304,25 +303,25 @@ static void handle_mode_toggle() {
 static void send_scan_data() {
     // Send Raw Sensor Data
     uart_sendStr("**Raw noisy sensor data**\r\n");
-    send_scan(sensor_data_ptr);
+    scan_send_table(sensor_data_ptr);
 
-    clean_data(sensor_data_ptr, SCAN_STEPS);
+    scan_clean(sensor_data_ptr, SCAN_STEPS);
 
     // Send Cleaned Sensor Data
     uart_sendStr("** Cleaned data **\r\n");
-    send_scan(sensor_data_ptr);
+    scan_send_table(sensor_data_ptr);
 
     // Send Cleaned Sensor Data
     uart_sendStr("** Cleaned data (after trig) **\r\n");
-    send_scan(sensor_data_ptr);
+    scan_send_table(sensor_data_ptr);
 
     // Determine Object count
-    int object_count = find_objects(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
+    int object_count = scan_find_objs(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
 
     // Send the object table to PuTTy
-    send_object_table(objects, object_count);
+    scan_send_obj_table(objects, object_count);
 
-    int smallest_index = get_smallest_obj(objects, object_count);
+    int smallest_index = scan_get_smallest(objects, object_count);
     sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
     uart_sendStr(str);
 }
@@ -338,30 +337,30 @@ static int map(int point_en) {
     move_abort();
 
     // turn_abs(cyBot, 0.0);
-    do_scan(sensor_data_ptr);
+    scan_start(sensor_data_ptr);
     // load_scan(sensor_data_ptr, SCAN_STEPS);
 
     // Send Raw Sensor Data
     uart_sendStr("**Raw noisy sensor data**\r\n");
-    send_scan(sensor_data_ptr);
+    scan_send_table(sensor_data_ptr);
 
-    clean_data(sensor_data_ptr, SCAN_STEPS);
+    scan_clean(sensor_data_ptr, SCAN_STEPS);
 
     // Send Cleaned Sensor Data
     uart_sendStr("** Cleaned data **\r\n");
-    send_scan(sensor_data_ptr);
+    scan_send_table(sensor_data_ptr);
 
     // Send Cleaned Sensor Data
     uart_sendStr("** Cleaned data (after trig) **\r\n");
-    send_scan(sensor_data_ptr);
+    scan_send_table(sensor_data_ptr);
 
     // Determine Object count
-    int object_count = find_objects(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
+    int object_count = scan_find_objs(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
 
     // Send the object table to PuTTy
-    send_object_table(objects, object_count);
+    scan_send_obj_table(objects, object_count);
 
-    int smallest_index = get_smallest_obj(objects, object_count);
+    int smallest_index = scan_get_smallest(objects, object_count);
     sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
     uart_sendStr(str);
 
@@ -404,7 +403,7 @@ static void move_to_object() {
     int buffer = 2; //adjust how much space between Cybot and object, in cm
     move_forward((int)((dist_ahead - buffer)*10)); 
 
-
+    dist_ahead = 0; // Reset to make sure we can't move to object multiple times
 }
 
 

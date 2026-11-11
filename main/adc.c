@@ -152,7 +152,7 @@ float adc_get_dist(float ir_dist) {
 #include "uart.h"
 #include "lcd.h"
 #include "servo.h"
-#include "handle_data.h"
+#include "scan.h"
 #include "ping.h"
 
 extern volatile int button_event;
