@@ -57,10 +57,9 @@ int main(void) {
     servo_init();
     move_init(&cyBot);
 
-	oi_t* sensor = oi_alloc();
- 	oi_init(sensor); 
+    // TODO: REMOVE LATER
 	load_songs();
-	oi_play_song(1); //plays song #1 REMOVE LATER
+	oi_play_song(1); //plays song #1
 
     // servo_cal();
     
