@@ -8,6 +8,7 @@
 #include "adc.h"
 #include "ping.h"
 #include "servo.h"
+#include "movement.h"
 
 
 static int outlier_ratio(float one, float two);
@@ -15,6 +16,7 @@ static void fix_outliers(SensorData_t sensor_data[], int len);
 static void smooth_ping(SensorData_t sensor_data[], int len, int threshold);
 static void smooth_ir(SensorData_t sensor_data[], int len, int threshold);
 static double convert_s_ang(double a_s, double d_s);
+static void convert_obj(ObjectInfo_t *object);
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section);
 static float get_linear_size(SensorDataSection_t *data_section);
 
@@ -60,14 +62,14 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 
 }
 
+
 /**
  * Send scan back to the uart connection
  * @param sensor_data
  */
 void scan_send_table(SensorData_t sensor_data[]) {
-	
+	static char str[50];
 	int i;
-	char str[50];
 
 	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
 
@@ -94,22 +96,23 @@ void scan_clean(SensorData_t sensor_data[], int len) {
 
 	// Step 1: Elimantie all data over 1m
 	for (i = 0; i < len; i++) {
-		if (sensor_data[i].s_dist > 125.0) {
-			sensor_data[i].s_dist = 125.0;
+		if (sensor_data[i].s_dist > PING_RANGE) {
+			sensor_data[i].s_dist = PING_RANGE;
 		}
-		if (sensor_data[i].ir_dist > 200.0) {
-			sensor_data[i].ir_dist = 200.0;
+		if (sensor_data[i].ir_dist > IR_RANGE) {
+			sensor_data[i].ir_dist = IR_RANGE;
 		}
 	}
 
 
 	// fix_outliers(sensor_data, len);
 
-	smooth_ping(sensor_data, len, 10);
-	smooth_ir(sensor_data, len, 10);
+	smooth_ping(sensor_data, len, JUMP_THRESHOLD);
+	smooth_ir(sensor_data, len, JUMP_THRESHOLD);
 
-	// smooth(sensor_data, len, 10);
+	// smooth(sensor_data, len, JUMP_THRESHOLD);
 }
+
 
 /**
  * Find objects and their sizes, return the number of objects added to the array
@@ -140,7 +143,7 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 			if (
 				sensor_data[start - 1].ir_dist > section.ir_dist && 
 				sensor_data[i].ir_dist > section.ir_dist &&
-				section.s_dist < 100.0
+				section.s_dist <= MAX_OBJ_DIST
 			) {
 				if (identify_object(&object, &section)) {
 					object.num = obj_index + 1;
@@ -159,15 +162,10 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 	section.ir_dist = sensor_data[start].ir_dist;
 
 	// Don't count the last section as an object
-	/*
-	if (identify_object(&object, &section)) {
-		object.num = obj_index + 1;
-		objects[obj_index++] = object;
-	}
-	*/
 
 	return obj_index;
 }
+
 
 /**
  * @param objects
@@ -187,6 +185,7 @@ int scan_get_smallest(ObjectInfo_t *objects, int len) {
 	return min;
 }
 
+
 /**
  * Send Object Table
  * @param objects
@@ -197,12 +196,19 @@ void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
 	int i;
 	ObjectInfo_t object;
 
-	sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\r\n");
+	sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
 	uart_sendStr(str);
 
 	for(i = 0; i < object_count; i++) {
 		object = objects[i];
-		sprintf(str, "%d\t\t%.1f\t\t%.2f\t\t%.2f\t\t%.2f\r\n", object.num, object.mp, object.s_dist, object.ir_dist, object.len);
+		sprintf(
+			str, 
+			"%d\t%.1f\t\t%.2f\t\t%.2f\t\t%.2f\t\t%.2f\t%.2f\r\n", 
+			object.num, object.mp, 
+			object.s_dist, object.ir_dist, 
+			object.len, 
+			object.pos.x, object.pos.y
+		);
 		uart_sendStr(str);
 	}
 }
@@ -296,7 +302,6 @@ static void smooth_ping(SensorData_t sensor_data[], int len, int threshold) {
 	for (i = start + 1; i < DATA_END_POS && i < len; i++) {
 
 		delta = fabsf(sensor_data[i].s_dist - sensor_data[start].s_dist);
-		// delta_ir = fabsf(sensor_data[i].ir_dist - sensor_data[start].ir_dist);
 		
 		if (delta > threshold || i == DATA_END_POS - 1) {
 			tot = 0.0;
@@ -348,54 +353,6 @@ static void smooth_ir(SensorData_t sensor_data[], int len, int threshold) {
 		}
 		i++;
 	}
-
-	/*
-	start = DATA_START_POS;
-	
-	int had_last_delta = 0;
-	float last_delta = 0;
-	
-	float min;
-	int min_start, min_end;
-	
-	// This time make sure each section is not going the same direction
-	for (i = start; i < DATA_END_POS && i < len; i++) {
-		
-		delta = sensor_data[i].ir_dist - sensor_data[i - 1].ir_dist;
-		
-		if (fabs(delta) < 0.5) {
-			// do nothing
-		}
-		
-		else if (!had_last_delta) {
-			had_last_delta = 1;
-			last_delta = delta;
-			start = i;
-		}
-		
-		else if ((delta * last_delta) < 0) {
-			min = 200.0;
-			min_start = -1;
-			min_end = -1;
-			
-			for (j = start; j < i; j++) {
-				if (sensor_data[j].ir_dist < min) {
-					min_start = j;
-					min = sensor_data[j].ir_dist;
-				}
-				else if (fabs(sensor_data[j].ir_dist - min) < 0.1) {
-					min_end = j;
-				}
-			}
-			
-			for (j = start; j < i; j++) {
-				sensor_data[j].ir_dist = min;
-			}
-			start = i;
-			last_delta = delta;
-		}
-	}
-	*/
 	
 }
 
@@ -403,14 +360,53 @@ static void smooth_ir(SensorData_t sensor_data[], int len, int threshold) {
  * Convert Sensor Angle to Bot Angle
  * @param a_s angle in degrees
  * @param d_s distance in cm
+ * @deprecated
  */
 static double convert_s_ang(double a_s, double d_s) {
-	a_s = (a_s - 90.0) * (M_PI / 180.0);
+	a_s = (a_s - 90.0) * DEG_RAD;
 	d_s = d_s + 6.0;
 	// np.atan((clean_s_dists * np.sin(new_rads)) / (clean_s_dists * np.cos(new_rads) + 10.0)) + (np.pi / 2.0)
-	double corrected = atan((d_s * sin(a_s)) / (d_s * cos(a_s) + 10.0)) + (M_PI / 2.0);
-	return corrected * 180.0 / M_PI;
+	double corrected = atan((d_s * sin(a_s)) / (d_s * cos(a_s) + 10.0)) + M_PI_2;
+	return corrected * RAD_DEG;
 
+}
+
+
+/**
+ * Convert sensor position to bot center angle and distance
+ * @brief does trig conversions on the object
+ * @param object to convert
+ */
+static void convert_obj(ObjectInfo_t *object) {
+	// Change the angle to radians and subtract 90 degrees to keep the angle in arc tangent's domain
+	double as = (object->mp - 90.0) * DEG_RAD;
+	double ds = object->s_dist;
+
+	
+	// double xd = ds * cos(as);				// Find the relitive x position from the sensor
+	// double yd = ds * sin(as);				// Find the relitive y position from the sensor
+
+	// Find the corrected angle from the center of the bot
+	double ac = atan( ( ds * sin(as) ) / ( ds * cos(as) + CYBOT_S_DELTA ) ) * RAD_DEG;
+
+	double dc = hypot((ds + CYBOT_S_DELTA) * cos(as), (ds + CYBOT_S_DELTA) * sin(as));
+
+	// Calculate position from the center of the cybot
+	Pos_t obj_pos;
+	Pos_t cur_pos = move_get_current_pos();
+
+	// 1 116.9  27.54  39.06  5.58  12.45 -24.57
+	// 0 + 27.54 * cos(0 + )
+	
+	obj_pos.x = cur_pos.x + 10.0 * dc * cos((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.y = cur_pos.y + 10.0 * dc * sin((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.a = 0.0;
+
+	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrents
+	object->mp = (float)(ac + 90.0);
+	object->ir_dist = dc;
+	object->pos = obj_pos;
+	object->scan_pos = cur_pos;
 }
 
 /**
@@ -420,7 +416,7 @@ static double convert_s_ang(double a_s, double d_s) {
  * @param data_section is a reference to the data section to analyze
  */
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section) {
-	if (data_section->s_dist >=  100) {
+	if (data_section->s_dist >=  MAX_OBJ_DIST) {
 		return 0;
 	}
 
@@ -428,14 +424,15 @@ static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_secti
 
 	object->mp = (float)ang_width / 2.0 + data_section->start_ang;
 
-	//recalculate midpoint using trig 
-	object->mp = convert_s_ang(object->mp, data_section->s_dist);
 	
 	object->s_dist = data_section->s_dist;
 	object->ir_dist = data_section->ir_dist;
 	object->len = get_linear_size(data_section);
 
-	if (object->len < 2.5 || object->len >= 30.0) {
+	//recalculate midpoint using trig 
+	convert_obj(object);
+
+	if (object->len < OBJECT_MIN_SIZE || object->len >= OBJECT_MAX_SIZE) {
 		return 0;
 	}
 

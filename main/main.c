@@ -48,8 +48,11 @@ static void send_help();
 
 int main(void) {
     timer_init();
-    uart_init();
     lcd_init();
+
+    lcd_printf("FINAL PROJECT\nPG4\n\nINITIALIZING...");
+
+    uart_init();
     adc_init();
     ping_init();
     servo_init();
@@ -60,6 +63,8 @@ int main(void) {
     running = true;
     ctrl_mode = MODE_MAN;
     
+    lcd_printf("FINAL PROJECT\nPG4\n\nREADY");
+
     /*
     UART COMMANDS:
     

@@ -15,7 +15,7 @@ const static int CLOCK_PERIOD = (int)(PWM_PERIOD / CLOCK_TICK_TIME);
 static int servo_pulse_min = PWM_PULSE_MIN;
 static int servo_pulse_max = PWM_PULSE_MAX;
 
-static float servo_last_pos = 720.0; // Large out of bound number so we promote waiting the appropriate amount of time
+static float servo_last_pos = 360.0; // Large out of bound number so we promote waiting the appropriate amount of time
 
 // Button Interrupt Vars
 extern volatile int button_event;
