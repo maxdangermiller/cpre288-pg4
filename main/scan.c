@@ -383,13 +383,13 @@ static void convert_obj(ObjectInfo_t *object) {
 	double ds = object->s_dist;
 
 	
-	double xd = ds * cos(as);				// Find the relitive x position from the sensor
-	double yd = ds * sin(as);				// Find the relitive y position from the sensor
+	// double xd = ds * cos(as);				// Find the relitive x position from the sensor
+	// double yd = ds * sin(as);				// Find the relitive y position from the sensor
 
 	// Find the corrected angle from the center of the bot
 	double ac = atan( ( ds * sin(as) ) / ( ds * cos(as) + CYBOT_S_DELTA ) ) * RAD_DEG;
 
-	double dc = hypot(xd, yd - CYBOT_S_DELTA);
+	double dc = hypot((ds + CYBOT_S_DELTA) * cos(as), (ds + CYBOT_S_DELTA) * sin(as));
 
 	// Calculate position from the center of the cybot
 	Pos_t obj_pos;
@@ -398,13 +398,13 @@ static void convert_obj(ObjectInfo_t *object) {
 	// 1 116.9  27.54  39.06  5.58  12.45 -24.57
 	// 0 + 27.54 * cos(0 + )
 	
-	obj_pos.x = cur_pos.x + dc * cos((cur_pos.a + ac) * DEG_RAD);
-	obj_pos.y = cur_pos.y + dc * sin((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.x = cur_pos.x + 10.0 * dc * cos((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.y = cur_pos.y + 10.0 * dc * sin((cur_pos.a + ac) * DEG_RAD);
 	obj_pos.a = 0.0;
 
 	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrents
 	object->mp = (float)(ac + 90.0);
-	object->s_dist = dc;
+	object->ir_dist = dc;
 	object->pos = obj_pos;
 	object->scan_pos = cur_pos;
 }
