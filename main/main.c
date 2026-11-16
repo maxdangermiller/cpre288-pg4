@@ -60,6 +60,8 @@ int main(void) {
     running = true;
     ctrl_mode = MODE_MAN;
     
+    lcd_printf("FINAL PROJECT\nPG4");
+
     /*
     UART COMMANDS:
     
