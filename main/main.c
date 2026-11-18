@@ -106,7 +106,8 @@ static void handle_manual_mode() {
         // Map
         case 'm':
             // scan_start(SCAN_ONCE);
-            scan_block();
+            // scan_block();
+            scan_arround();
             break;
 
         // Forward

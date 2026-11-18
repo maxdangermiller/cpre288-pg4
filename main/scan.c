@@ -95,6 +95,32 @@ void scan_block() {
 	while (scan_update());
 }
 
+void scan_arround() {
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+	
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+}
+
 /**
  * Do scan on CyBot for only the angle directly ahead and return the sound data
  * @param sensor_data
@@ -104,7 +130,6 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);
 
 	float sound_d = ping_cycles_to_cm(ping_read());
-	
 	// subtract distance from sensor to front of CyBot
 	*dist_ahead = (float)(sound_d - CYBOT_FRONT_TO_SENSOR);
 
