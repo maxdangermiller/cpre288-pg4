@@ -1,5 +1,4 @@
 map of where the objects:
-
 417 centimeters x 202 centimeters
 each square is 61 cm x 50.5 centimeters
 the target will have small poles, which are always 5 cm in diameter, in each corner of the targer square, witht he poles being center of the intersection
@@ -13,16 +12,26 @@ it does a scan, to detect the obejcts around it, and plotting that on the map to
 
 ### 🛠️ Steps to Complete
 - [ ] **Determine command sequence for Conductor->CyBot->Conductor**
+  - [ ] Manual to Autonomous Mode - tells the bot to change between moving manually and moving autonomously. 
+  There should be a large button on top of the movement buttons on the interface that allows the user to change the settings from autonomous mode to manual and vice versa.  
   - [ ] Move Relative - move forward or backward by an increment; where increment is a signed short in mm
+  There should be two buttons on the user interface screen that allow the user to manually move the bot either forward or backward in 20 mm incraments. 
   - [ ] Turn Relative - turn by an increment from the current angle; where increment is a signed short in degrees
+There should be two buttons on the user interface that allow the user to manually turn the bot by 45 degree increments in place. These buttons will correspond with the bot turing to the right or left.  
   - [ ] Move To - move to an absolute position; must include three floats for x (mm), y (mm), and heading (degrees)
+  There should be an option on the user interface where the user can input coordinates and an angle that the cybot will face and the bot should use that information to autonomously move itself into that position. 
   - [ ] Return home - tells the bot to move back to (0,0,0)
+  There should be a button on the user interface that allows the user to promt the bot to return back to its original location. 
   - [ ] Get Position - Returns three floats representing the current position of the CyBot
+  There should be a button that allows the user to request the exact position (x and y coordinates and angle) of the bot. 
   - [ ] Map - Manually runs the mapping function
-  - [ ] Toggle Mode - Toggles between manual and auto mode, and returns the state that it switched to
+  There should be a button that allows the user to manually request a map to be generated out of the data that the bot has collected so far. 
   - [ ] Get Objects - Returns a list of objects that have been detected or found. This table should include all information stored by ObjectInfo_t in [scan.h](https://github.com/maxdangermiller/cpre288-pg4/blob/main/main/scan.h).
+  There should be a button that allows the user to generate a list of all objects the cybot had detected as well as its width and exact position on the map. 
   - [ ] Get Distance in front - returns ping distance with servo pointed at 90 degrees.
+  There should be a button that allows the user to detect any objects directly infront of the bot and determine its distance. 
 
+  
 
 - [ ] **Determine command sequence for CyBot->Conductor->CyBot**
   - [ ] Obstacle Encountered - CyBot reports to Conductor when it has bumped into an object
