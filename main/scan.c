@@ -9,6 +9,7 @@
 #include "ping.h"
 #include "servo.h"
 #include "movement.h"
+#include "clean_data.h"
 
 
 static SensorData_t sensor_data[SCAN_STEPS];
@@ -172,35 +173,7 @@ void scan_uart_send() {
 }
 
 
-/**
- * Clean Data
- * @brief Cleans sensor data array by using edge-averages
- * @param sensor_data array of SensorData
- * @param len length of sensor_data array
- */
-static void scan_clean() {
-
-	int i = 0;
-
-	// Step 1: Elimantie all data over 1m
-	for (i = 0; i < SCAN_STEPS; i++) {
-		if (sensor_data[i].s_dist > PING_RANGE) {
-			sensor_data[i].s_dist = PING_RANGE;
-		}
-		if (sensor_data[i].ir_dist > IR_RANGE) {
-			sensor_data[i].ir_dist = IR_RANGE;
-		}
-	}
-
-
-	// fix_outliers(sensor_data, SCAN_STEPS);
-
-	smooth_ping(JUMP_THRESHOLD);
-	smooth_ir(JUMP_THRESHOLD);
-
-	// smooth(sensor_data, SCAN_STEPS, JUMP_THRESHOLD);
-}
-
+/* -------------------- Internal Methods -------------------- */
 
 /**
  * Find objects and their sizes, return the number of objects added to the array
@@ -319,7 +292,6 @@ static void send_o_table() {
 	}
 }
 
-/* -------------------- Internal Methods -------------------- */
 
 /**
  * Read Location
@@ -335,162 +307,6 @@ static void read_loc() {
 	sensor_data[cur_index].s_dist = 	(float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
 	sensor_data[cur_index].ir_dist = 	(float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
 	sensor_data[cur_index].ang = angle;
-}
-
-/**
- * Find the ratio of the outliers
- * @param one first number
- * @param two second number
- */
-static int outlier_ratio(float one, float two) {
-	if (one > 40.0 && two > 40.0) {
-		return 1;
-	}
-
-	float val = fabsf(one / two);
-
-	return 0.67 < val && val < 1.5;
-}
-
-/**
- * Fix Outliers
- * @param sensor_data
- * @param len
- * @deprecated
- */
-static void fix_outliers() {
-	int i;
-	SensorData_t pre, cur, nxt;
-	float pre_dt_s, pre_dt_ir, nxt_dt_s, nxt_dt_ir;
-
-	float avg_s, avg_ir;
-
-	for (i = 1; i < SCAN_STEPS - 1; i++) {
-
-		pre = sensor_data[i - 1];
-		cur = sensor_data[i];
-		nxt = sensor_data[i + 1];
-		
-		// pre_dt_s = cur.s_dist - pre.s_dist;
-		pre_dt_ir = cur.ir_dist - pre.ir_dist;
-
-		// nxt_dt_s = cur.s_dist - nxt.s_dist;
-		nxt_dt_ir = cur.ir_dist - nxt.ir_dist;
-		
-		// avg_s = (pre.s_dist + nxt.s_dist) / 2.0;
-		avg_ir = (pre.ir_dist + nxt.ir_dist) / 2.0;
-
-		/*
-		if (outlier_ratio(pre_dt_s, nxt_dt_s)) {
-			if (pre_dt_s > OUTLIER_THRESHOLD && nxt_dt_s > OUTLIER_THRESHOLD) {
-				sensor_data[i].s_dist = avg_s;
-			}
-			else if (pre_dt_s < -OUTLIER_THRESHOLD && nxt_dt_s < -OUTLIER_THRESHOLD) {
-				sensor_data[i].s_dist = avg_s;
-			}
-		}
-		*/
-		
-		if (outlier_ratio(pre_dt_ir, nxt_dt_ir)) {
-
-			if (pre_dt_ir > OUTLIER_THRESHOLD && nxt_dt_ir > OUTLIER_THRESHOLD) {
-				sensor_data[i].ir_dist = avg_ir;
-			}
-			
-	
-			if (pre_dt_ir < -OUTLIER_THRESHOLD && nxt_dt_ir < -OUTLIER_THRESHOLD) {
-				sensor_data[i].ir_dist = avg_ir;
-			}
-		}
-
-	}
-}
-
-/**
- * @brief Smooth Ping Data
- * 
- * @param sensor_data 
- * @param len 
- * @param threshold 
- */
-static void smooth_ping(int threshold) {
-
-	int start = DATA_START_POS;
-	int i, j;
-
-	float delta;
-	float tot, avg;
-	
-	for (i = start + 1; i < DATA_END_POS && i < SCAN_STEPS; i++) {
-
-		delta = fabsf(sensor_data[i].s_dist - sensor_data[start].s_dist);
-		
-		if (delta > threshold || i == DATA_END_POS - 1) {
-			tot = 0.0;
-			for (j = start; j < i; j++) {
-				tot += sensor_data[j].s_dist;
-			}
-				
-			avg = tot / (float)(i - start);
-				
-			for (j = start; j < i; j++) {
-				sensor_data[j].s_dist = avg;
-			}
-			
-			start = i;
-		}
-		i++;
-	}
-}
-
-/**
- * Smooth IR
- */
-static void smooth_ir(int threshold) {
-
-	int start = DATA_START_POS;
-	int i, j;
-
-	float delta;
-	float tot, avg;
-
-
-	for (i = start + 1; i < DATA_END_POS && i < SCAN_STEPS; i++) {
-
-		delta = fabsf(sensor_data[i].ir_dist - sensor_data[start].ir_dist);
-		
-		if ((delta > threshold && i - start > 1) || i == DATA_END_POS - 1) {
-			tot = 0.0;
-			for (j = start; j < i; j++) {
-				tot += sensor_data[j].ir_dist;
-			}
-				
-			avg = tot / (float)(i - start);
-				
-			for (j = start; j < i; j++) {
-				sensor_data[j].ir_dist = avg;
-			}
-			
-			start = i;
-		}
-		i++;
-	}
-	
-}
-
-/**
- * Convert Sensor Angle to Bot Angle
- * @param a_s angle in degrees
- * @param d_s distance in cm
- * @deprecated
- */
-static double convert_s_ang(double a_s, double d_s) {
-	a_s = (a_s - 90.0) * DEG_RAD;
-	d_s = d_s + 6.0;
-	// np.atan((clean_s_dists * np.sin(new_rads)) / (clean_s_dists * np.cos(new_rads) + 10.0)) + (np.pi / 2.0)
-	double corrected = atan((d_s * sin(a_s)) / (d_s * cos(a_s) + 10.0)) + M_PI_2;
-	return corrected * RAD_DEG;
-
 }
 
 
