@@ -2,7 +2,7 @@
 
 static float normalize_distance(float distance, float range)
 {
-    /* Valid returns inside the front offset are zero cm from the CyBot. */
+    // Valid returns inside the front offset are zero cm from the CyBot
     if (!(distance >= -CYBOT_FRONT_TO_SENSOR && distance <= range)) {
         return range;
     }
@@ -39,8 +39,7 @@ static void remove_isolated_readings(SensorData_t samples[], int count)
         int ir_jump = isolated_jump(before.ir_dist, current.ir_dist,
                                     after.ir_dist);
 
-        /* Keep a narrow dip supported by both sensors. Fill isolated holes
-         * within an object even when both sensors missed the return. */
+        // Keep a narrow dip supported by both sensors, fill isolated holes within an object even when both sensors missed the return
         if (ping_jump && (ping_jump > 0 || ir_jump != ping_jump)) {
             samples[i].s_dist = (before.s_dist + after.s_dist) * 0.5f;
         }
@@ -48,7 +47,7 @@ static void remove_isolated_readings(SensorData_t samples[], int count)
             samples[i].ir_dist = (before.ir_dist + after.ir_dist) * 0.5f;
         }
 
-        /* Compare original readings so a repair cannot affect the next one. */
+        // Compare original readings so a repair cannot affect the next one
         before = current;
     }
 }
@@ -67,8 +66,7 @@ static void flatten_sections(SensorData_t samples[], int count, int use_ir)
             float previous = use_ir ? samples[end - 1].ir_dist
                                     : samples[end - 1].s_dist;
 
-            /* Check both the edge and the section so gradual drift cannot
-             * absorb a substantially different range. */
+            // Check both the edge and the section so gradual drift cannot absorb a substantially different range
             if (fabsf(value - previous) > JUMP_THRESHOLD ||
                 fabsf(value - mean) > JUMP_THRESHOLD) {
                 break;
