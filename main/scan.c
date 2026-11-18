@@ -19,14 +19,14 @@ static int cur_index = 0;
 static int obj_count = 0;
 
 
-static void send_table();
+static void send_d_table();
 static void scan_ahead(double *dist_ahead, int use_IR);
 
 static void scan_clean();
 static int scan_find_objs();
 static int scan_get_smallest();
 
-static void scan_send_obj_table();
+static void send_o_table();
 
 static void read_loc();
 static int outlier_ratio(float one, float two);
@@ -79,7 +79,7 @@ int scan_update() {
 		}
 		cur_index = 0;
 
-		scan_send_all();
+		scan_uart_send();
 	}
 
 	// We made it through, so we successfully read the sensor interval
@@ -103,31 +103,28 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 }
 
 
+/**
+ * @brief Send data that the server expects after a complete scan
+ */
 void scan_uart_send() {
 	uart_sendStr("**Raw noisy sensor data**\r\n");
-    send_table();
+    send_d_table();
 
 	scan_clean();
-}
-
-
-/**
- * Send scan back to the uart connection
- * @param sensor_data
- */
-static void send_table() {
-	int i;
-
-	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
-
-	uart_sendStr(str);
-
-	for(i = 0; i < SCAN_STEPS; i++) {
-		// Print Data Line
-		sprintf(str, "%d\t\t%f\t\t%f\r\n", sensor_data[i].ang, sensor_data[i].s_dist, sensor_data[i].ir_dist);
-
-		uart_sendStr(str);
-	}
+    
+    // Send Cleaned Sensor Data
+    uart_sendStr("** Cleaned data **\r\n");
+    send_d_table();
+    
+    // Determine Object count
+    scan_find_objs();
+    
+    // Send the object table to PuTTy
+    send_o_table();
+    
+    int smallest_index = scan_get_smallest();
+    sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
+    uart_sendStr(str);
 }
 
 
@@ -137,7 +134,7 @@ static void send_table() {
  * @param sensor_data array of SensorData
  * @param len length of sensor_data array
  */
-void scan_clean() {
+static void scan_clean() {
 
 	int i = 0;
 
@@ -168,7 +165,7 @@ void scan_clean() {
  * @param objects array of objects
  * @returns objects found count
  */
-int scan_find_objs() {
+static int scan_find_objs() {
 	// Find edges
 
 	int i;
@@ -217,7 +214,7 @@ int scan_find_objs() {
  * @param len length
  * @returns index in objects of smallest object
  */
-int scan_get_smallest() {
+static int scan_get_smallest() {
 	int min = 0;
 	int i;
 
@@ -232,11 +229,31 @@ int scan_get_smallest() {
 
 
 /**
+ * Send scan back to the uart connection
+ * @param sensor_data
+ */
+static void send_d_table() {
+	int i;
+
+	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
+
+	uart_sendStr(str);
+
+	for(i = 0; i < SCAN_STEPS; i++) {
+		// Print Data Line
+		sprintf(str, "%d\t\t%f\t\t%f\r\n", sensor_data[i].ang, sensor_data[i].s_dist, sensor_data[i].ir_dist);
+
+		uart_sendStr(str);
+	}
+}
+
+
+/**
  * Send Object Table
  * @param objects
  * @param object_count
  */
-void scan_send_obj_table() {
+static void send_o_table() {
 	char str[50];
 	int i;
 	ObjectInfo_t object;
