@@ -85,6 +85,15 @@ int scan_update() {
 	return 1;
 }
 
+/**
+ * Blocking scan function (i.e. won't exit until full scan is complete)
+ */
+void scan_block() {
+	cur_index = 0;
+	scan_mode = SCAN_ONCE;
+
+	while (scan_update());
+}
 
 /**
  * Do scan on CyBot for only the angle directly ahead and return the sound data
