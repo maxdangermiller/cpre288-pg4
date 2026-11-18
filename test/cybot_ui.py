@@ -158,9 +158,6 @@ class Application:
 				rawStart = i
 				break
 	
-			elif line == "** Cleaned data (after trig) **":
-				trigStart = i
-	
 			elif line[:7] == "Object#":
 				objStart = i + 1
 			
@@ -168,7 +165,7 @@ class Application:
 				objEnd = i
 	
 	
-		if rawStart == -1 or cleanStart == -1 or trigStart == -1 or objStart == -1 or objEnd == -1:
+		if rawStart == -1 or cleanStart == -1 or objStart == -1 or objEnd == -1:
 			self.root.after(1000, self.update_plot)
 			return
 		
@@ -178,18 +175,14 @@ class Application:
 			s_dists.append(float(data[1]))
 			ir_dists.append(float(data[2]))
 	
-		angle_degrees = np.array(angle_degrees)
-		angle_radians = (np.pi/180) * angle_degrees
+		# angle_degrees = np.array(angle_degrees)
+		# angle_radians = (np.pi/180) * angle_degrees
 	
-		for i in range(cleanStart + 2, trigStart):
+		for i in range(cleanStart + 2, objStart - 2):
 			data = data_stack[i].split()
 			clean_s_dists.append(float(data[1]))
 			clean_ir_dists.append(float(data[2]))
-	
-		new_rads = angle_radians - (np.pi / 2.0)
-	
-		trig_rads = np.atan((clean_s_dists * np.sin(new_rads)) / (clean_s_dists * np.cos(new_rads) + 10.0)) + (np.pi / 2.0)
-		
+
 		for i in range(objStart, objEnd):
 			data = data_stack[i].replace('\t', ' ').split()
 			obj_degs.append(float(data[1]))
