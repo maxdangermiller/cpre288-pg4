@@ -155,7 +155,7 @@ static void handle_manual_mode() {
 
         // TODO: Remove
         case 'z':
-            send_scan_data();
+            scan_uart_send();
             break;
 
         default:
