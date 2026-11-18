@@ -11,6 +11,8 @@ class CybotUART:
 		self.HOST = host
 		self.PORT = port
 
+		self.last_cmd = ''
+		self.cybot_pos = (0, 0, 0)
 		self.map_listen = False
 		self.auto_mode = False
 		self.data_stack = deque()
@@ -31,6 +33,12 @@ class CybotUART:
 
 				if len(lines) == 0:
 					pending = data
+					continue
+
+				if (self.last_cmd == 'q'):
+					line = lines[0]
+					nums = line.replace("(", '').replace(')', '').split(", ")
+					self.cybot_pos = (float(nums[0]), float(nums[1]), float(nums[2]))
 					continue
 				
 				# If there's something pending, go ahead and write it with the remainer of the line
@@ -76,10 +84,10 @@ class CybotUART:
 			self.cybot_socket.close()
 
 	def send(self, cmd:str):
-
 		for c in cmd:
 			self.handle_cmd(c)
 			self.cybot_socket.send(c.encode())	
+			self.last_cmd = c
 
 	def handle_cmd(self, cmd:str):
 
@@ -100,6 +108,9 @@ class CybotUART:
 
 	def getDataStack(self) -> deque:
 		return self.data_stack
+
+	def getCyBotPos(self) -> tuple[float]:
+		return self.cybot_pos
 
 
 if __name__ == "__main__":
