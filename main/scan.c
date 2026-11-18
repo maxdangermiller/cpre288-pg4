@@ -20,7 +20,6 @@ static int obj_count = 0;
 
 
 static void send_d_table();
-static void scan_ahead(double *dist_ahead, int use_IR);
 
 static void scan_clean();
 static int scan_find_objs();
