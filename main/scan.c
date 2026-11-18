@@ -136,9 +136,12 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 }
 
 
+/**
+ * @brief Send data that the server expects after a complete scan
+ */
 void scan_uart_send() {
 	uart_sendStr("**Raw noisy sensor data**\r\n");
-    send_table();
+    send_d_table();
 
 	scan_clean();
 }
