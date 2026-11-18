@@ -1,7 +1,7 @@
 /**
  * @name Main File
  * @brief Main file for CprE 288 Lab 11
- * @author Max Miller, Miles Davis
+ * @author Max Miller, Miles Davis, Sarah Bui, Catherine Cave
  */
 
 #include "scan.h"
