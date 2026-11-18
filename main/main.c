@@ -10,14 +10,9 @@
 #include "timer.h"
 #include "uart.h"
 #include "lcd.h"
-#include "servo.h"
-#include "adc.h"
-#include "ping.h"
 
 
-static SensorData_t sensor_data_ptr[SCAN_STEPS];
 static double dist_ahead;
-static ObjectInfo_t objects[MAX_OBJECTS];
 static oi_t *cyBot;
 static char str[100];
 
@@ -40,7 +35,7 @@ static void handle_manual_mode();
 static void handle_auto_mode();
 static void handle_mode_toggle();
 static void send_scan_data();
-static int map(int point_en);
+static int map();
 static void move_to_object();
 static void get_pos();
 static void return_to_home();
@@ -53,12 +48,8 @@ int main(void) {
     lcd_printf("FINAL PROJECT\nPG4\n\nINITIALIZING...");
 
     uart_init();
-    adc_init();
-    ping_init();
-    servo_init();
+    scan_init();
     move_init(&cyBot);
-
-    // servo_cal();
     
     running = true;
     ctrl_mode = MODE_MAN;
@@ -81,6 +72,7 @@ int main(void) {
     */
     while (running) {
         move_update();
+        scan_update();
 
         if (uart_flag) {
             uart_flag = 0;
@@ -103,10 +95,7 @@ int main(void) {
         handle_auto_mode();
     }
 
-    free(sensor_data_ptr);
-    free(objects);
     free(cyBot);
-
 }
 
 /**
@@ -118,7 +107,7 @@ static void handle_manual_mode() {
     switch (cmd) {
         // Map
         case 'm':
-            map(true);
+            scan_start(SCAN_ONCE);
             break;
 
         // Forward
@@ -192,27 +181,36 @@ static void handle_auto_mode() {
                     break;
 
                 case AMS_POINT:
+                    // TODO: Modify
+                    /*
                     sprintf(
                         str, 
                         "Next Step: Point towards object #%d.\r\nPress 'h' key to continue...\r\n", 
                         objects[smallest_object_index].num
                     );
+                    */
                     break;
 
                 case AMS_GET_DIST:
+                    // TODO: Modify
+                    /*
                     sprintf(
                         str, 
                         "Next Step: Get distance of object #%d when facing it.\r\nPress 'h' key to continue...\r\n", 
                         objects[smallest_object_index].num
                     );
+                    */
                     break;
 
                 case AMS_MOVE:
+                    // TODO: Modify
+                    /*
                     sprintf(
                         str, 
                         "Next Step: Move towards object #%d.\r\nPress 'h' key to continue...\r\n", 
                         objects[smallest_object_index].num
                     );
+                    */
                     break;
                 
                 case AMS_DONE:
@@ -231,32 +229,30 @@ static void handle_auto_mode() {
 
     switch (auto_mode_state) {
         case AMS_SCAN:      // 1) Map
-            smallest_object_index = map(0);
+            // TODO: Implment scan functionality in auto mode
+            // smallest_object_index = map(0);
             auto_mode_state = AMS_WAIT;
             next_auto_mode_state = AMS_POINT;
             break;
 
         case AMS_POINT:      // 2) Point
-            move_turn_rel((double)objects[smallest_object_index].mp - 90.0);
+            // TODO: Implement point functionality, or modify for new purposes
+            // move_turn_rel((double)objects[smallest_object_index].mp - 90.0);
             auto_mode_state = AMS_WAIT;
             next_auto_mode_state = AMS_GET_DIST;
             break;
 
         case AMS_GET_DIST:      // 3) Get Distance to object
-            // sprintf(str, "Scanning for distance to object in front of CyBot...\n");
-            // uart_sendStr(str);
-
-            scan_ahead(&dist_ahead, false);
-
-            // sprintf(str, "\rScanning for distance to object in front of CyBot... Found %6.2fcm\r\n", dist_ahead);
-            // uart_sendStr(str);
+            // TODO: Modify
+            // scan_ahead(&dist_ahead, false);
 
             auto_mode_state = AMS_WAIT;
             next_auto_mode_state = AMS_MOVE;
             break;
         
         case AMS_MOVE:      // 4) Move Towards Smallest Object
-            move_to_object();
+            // TODO: Modify
+            // move_to_object();
             auto_mode_state = AMS_WAIT;
             next_auto_mode_state = AMS_DONE;
             break;
@@ -306,29 +302,32 @@ static void handle_mode_toggle() {
 
 
 static void send_scan_data() {
+    // TODO: Implement with new scan
+    /*
     // Send Raw Sensor Data
     uart_sendStr("**Raw noisy sensor data**\r\n");
     scan_send_table(sensor_data_ptr);
-
+    
     scan_clean(sensor_data_ptr, SCAN_STEPS);
-
+    
     // Send Cleaned Sensor Data
     uart_sendStr("** Cleaned data **\r\n");
     scan_send_table(sensor_data_ptr);
-
+    
     // Send Cleaned Sensor Data
     uart_sendStr("** Cleaned data (after trig) **\r\n");
     scan_send_table(sensor_data_ptr);
-
+    
     // Determine Object count
     int object_count = scan_find_objs(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
-
+    
     // Send the object table to PuTTy
     scan_send_obj_table(objects, object_count);
-
+    
     int smallest_index = scan_get_smallest(objects, object_count);
     sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
     uart_sendStr(str);
+    */
 }
 
 
@@ -337,59 +336,10 @@ static void send_scan_data() {
  * @brief Maps objects and points to the smallest one (if enabled)
  * @returns smallest object index
  */
-static int map(int point_en) {
+static int map() {
     // Stop it if it's moving
     move_abort();
-
-    // turn_abs(cyBot, 0.0);
-    scan_start(sensor_data_ptr);
-    // load_scan(sensor_data_ptr, SCAN_STEPS);
-
-    // Send Raw Sensor Data
-    uart_sendStr("**Raw noisy sensor data**\r\n");
-    scan_send_table(sensor_data_ptr);
-
-    scan_clean(sensor_data_ptr, SCAN_STEPS);
-
-    // Send Cleaned Sensor Data
-    uart_sendStr("** Cleaned data **\r\n");
-    scan_send_table(sensor_data_ptr);
-
-    // Send Cleaned Sensor Data
-    uart_sendStr("** Cleaned data (after trig) **\r\n");
-    scan_send_table(sensor_data_ptr);
-
-    // Determine Object count
-    int object_count = scan_find_objs(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
-
-    // Send the object table to PuTTy
-    scan_send_obj_table(objects, object_count);
-
-    int smallest_index = scan_get_smallest(objects, object_count);
-    sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
-    uart_sendStr(str);
-
-    
-    // Point to all objects
-    int i;
-    
-    for (i = 0; i < object_count; i++) {
-        servo_move((double)objects[i].mp);
-        timer_waitMillis(500);
-    }
-    
-    if (object_count == 0) {
-        return -1;
-    }
-
-    if (point_en) {
-        move_turn_rel((double)objects[smallest_index].mp - 90.0);
-    }
-    else {
-        servo_move((double)objects[smallest_index].mp);
-    }
-
-    return smallest_index;
+    scan_start(SCAN_ONCE);
 }
 
 
