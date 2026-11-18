@@ -221,7 +221,8 @@ class Application:
 
 
 		# self.ax.scatter(0, 0, color="#3B0590", linewidth=17, label=f'CyBot', zorder=20)
-		self.ax.add_patch(plt.Circle((0, 0), radius=170, color='#3B0590', fill=True, linewidth=2, zorder=20))
+		cybotX, cybotY, cybotA = self.cybot.getCyBotPos()
+		self.ax.add_patch(plt.Circle((int(cybotX), int(cybotY)), radius=170, color='#3B0590', fill=True, linewidth=2, zorder=20))
 	
 		for i in range(len(self.obj_x_cords)):
 			self.ax.add_patch(plt.Circle((self.obj_x_cords[i], self.obj_y_cords[i]), radius=self.obj_sizes[i]*10, color="#000000", fill=True, zorder=10))
@@ -230,6 +231,8 @@ class Application:
 
 		self.ax.set_xticks(range(-3000, 3001, 1000))
 		self.ax.set_yticks(range(-3000, 3001, 1000))
+		
+		self.ax.grid(True)
 
 		self.dataPlot.draw()
 		
