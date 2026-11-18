@@ -199,6 +199,19 @@ void move_update() {
 
 }
 
+
+/**
+ * Block until the cybot has arrived at the target position
+ */
+void move_block() {
+	move_update();
+	move_update();
+
+	while (!arrived()) {
+		move_update();
+	}
+}
+
 #pragma endregion
 
 

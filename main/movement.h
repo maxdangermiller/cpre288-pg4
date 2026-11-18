@@ -48,8 +48,8 @@ typedef struct Boundary {
 
 
 void move_init(oi_t **interface);
-
 void move_update();
+void move_block();
 
 void move_set_target(double x, double y, double a);
 void move_set_target_angle(double a);
