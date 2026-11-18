@@ -13,29 +13,6 @@
 #include "uart.h"
 #include "movement.h"
 
-typedef struct SensorData {
-	int ang;		// Angle (degrees)
-	float s_dist;	// Sound Distance (cm)
-	float ir_dist;	// IR Distance (cm)
-} SensorData_t;
-
-typedef struct SensorDataSection {
-	int start_ang;	// Start Angle (degrees)
-	int end_ang;	// End Angle (degrees)
-	float s_dist;	// Sound Distance (cm)
-	float ir_dist;	// IR Distance (cm)
-} SensorDataSection_t;
-
-typedef struct ObjectInfo {
-	int num;    	// Number (index)
-	float mp;   	// Midpoint (degrees)
-	float s_dist; 	// Sound Distance (cm)
-	float ir_dist;	// IR Distance (cm)
-	float len;  	// Length 
-	Pos_t pos;		// Store absolute position
-	Pos_t scan_pos;	// Store absolute position where the CyBot was when it was detected
-} ObjectInfo_t;
-
 #define SCAN_RESOLUTION 2
 #define MIN_ANGLE 0
 #define MAX_ANGLE 180
@@ -61,14 +38,39 @@ typedef struct ObjectInfo {
 #define DEG_RAD M_PI / 180.0		// Degrees to radians
 #define RAD_DEG 180.0 / M_PI		// Radians to degrees
 
-void scan_start(SensorData_t sensor_data[]);
-void scan_send_table(SensorData_t sensor_data[]);
+typedef struct SensorData {
+	int ang;		// Angle (degrees)
+	float s_dist;	// Sound Distance (cm)
+	float ir_dist;	// IR Distance (cm)
+} SensorData_t;
+
+typedef struct SensorDataSection {
+	int start_ang;	// Start Angle (degrees)
+	int end_ang;	// End Angle (degrees)
+	float s_dist;	// Sound Distance (cm)
+	float ir_dist;	// IR Distance (cm)
+} SensorDataSection_t;
+
+typedef struct ObjectInfo {
+	int num;    	// Number (index)
+	float mp;   	// Midpoint (degrees)
+	float s_dist; 	// Sound Distance (cm)
+	float ir_dist;	// IR Distance (cm)
+	float len;  	// Length 
+	Pos_t pos;		// Store absolute position
+	Pos_t scan_pos;	// Store absolute position where the CyBot was when it was detected
+} ObjectInfo_t;
+
+typedef enum ScanMode {
+	SCAN_NONE,					// Not scaning
+	SCAN_ONCE,					// Scan once then go back to none
+	SCAN_CONT					// Scan continuously
+} ScanMode_t;
+
+void scan_init();
+void scan_start(ScanMode_t mode);
+int scan_update();
 void scan_ahead(double *dist_ahead, int use_IR);
-
-void scan_clean (SensorData_t sensor_data[], int len);
-int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t *objects);
-int scan_get_smallest(ObjectInfo_t *objects, int len);
-
-void scan_send_obj_table(ObjectInfo_t *objects, int object_count);
+void scan_uart_send();
 
 #endif
