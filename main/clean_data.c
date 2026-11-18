@@ -1,5 +1,23 @@
 #include "clean_data.h"
 
+void clean_data(SensorData_t samples[], int count)
+{
+    int i;
+
+    if (samples == NULL || count <= 0) {
+        return;
+    }
+
+    for (i = 0; i < count; ++i) {
+        samples[i].s_dist = normalize_distance(samples[i].s_dist, PING_RANGE);
+        samples[i].ir_dist = normalize_distance(samples[i].ir_dist, IR_RANGE);
+    }
+
+    remove_isolated_readings(samples, count);
+    flatten_sections(samples, count, 0);
+    flatten_sections(samples, count, 1);
+}
+
 static float normalize_distance(float distance, float range)
 {
     // Valid returns inside the front offset are zero cm from the CyBot
@@ -85,20 +103,3 @@ static void flatten_sections(SensorData_t samples[], int count, int use_ir)
     }
 }
 
-void clean_data(SensorData_t samples[], int count)
-{
-    int i;
-
-    if (samples == NULL || count <= 0) {
-        return;
-    }
-
-    for (i = 0; i < count; ++i) {
-        samples[i].s_dist = normalize_distance(samples[i].s_dist, PING_RANGE);
-        samples[i].ir_dist = normalize_distance(samples[i].ir_dist, IR_RANGE);
-    }
-
-    remove_isolated_readings(samples, count);
-    flatten_sections(samples, count, 0);
-    flatten_sections(samples, count, 1);
-}
