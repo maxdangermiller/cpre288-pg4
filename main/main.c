@@ -34,8 +34,6 @@ extern volatile char uart_flag;
 static void handle_manual_mode();
 static void handle_auto_mode();
 static void handle_mode_toggle();
-static void send_scan_data();
-static int map();
 static void move_to_object();
 static void get_pos();
 static void return_to_home();
@@ -298,48 +296,6 @@ static void handle_mode_toggle() {
 
     // Stop any movement that is currently happening
     move_abort();
-}
-
-
-static void send_scan_data() {
-    // TODO: Implement with new scan
-    /*
-    // Send Raw Sensor Data
-    uart_sendStr("**Raw noisy sensor data**\r\n");
-    scan_send_table(sensor_data_ptr);
-    
-    scan_clean(sensor_data_ptr, SCAN_STEPS);
-    
-    // Send Cleaned Sensor Data
-    uart_sendStr("** Cleaned data **\r\n");
-    scan_send_table(sensor_data_ptr);
-    
-    // Send Cleaned Sensor Data
-    uart_sendStr("** Cleaned data (after trig) **\r\n");
-    scan_send_table(sensor_data_ptr);
-    
-    // Determine Object count
-    int object_count = scan_find_objs(&(sensor_data_ptr[2]), SCAN_STEPS - 2, objects);
-    
-    // Send the object table to PuTTy
-    scan_send_obj_table(objects, object_count);
-    
-    int smallest_index = scan_get_smallest(objects, object_count);
-    sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
-    uart_sendStr(str);
-    */
-}
-
-
-/**
- * @name Map
- * @brief Maps objects and points to the smallest one (if enabled)
- * @returns smallest object index
- */
-static int map() {
-    // Stop it if it's moving
-    move_abort();
-    scan_start(SCAN_ONCE);
 }
 
 
