@@ -2,6 +2,7 @@
 #define MOVEMENT_H
 
 #include "open_interface.h"
+#include "scan.h"
 #include <math.h>
 
 
@@ -36,6 +37,14 @@ typedef enum AvoidPhase {
 	AP_TURN2, 
 	AP_FORWARD
 } AvoidPhase_t;
+
+typedef struct Boundary {
+	double x;		// x position of center of boundary (mm)
+	double y;		// y position of center of boundary (mm)
+	double width;	//width of boundary (mm)
+	double height;	//height of boundary (mm)
+	ObjectInfo_t obj;
+} Boundary_t;
 
 
 void move_init(oi_t **interface);

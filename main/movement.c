@@ -8,6 +8,7 @@
  */
 #include "movement.h"
 #include "uart.h"
+#include "scan.h"
 #include <stdio.h>
 
 // CyBot 24
@@ -55,6 +56,10 @@ static double dist_change;		// Distance (mm) traveled since the last update
 
 static char str[100];			// For debugging 
 
+static Boundary_t boundaries[100];
+static int num_boundaries = 0;
+static char boundary_enable = 1; //1 to respect boundaries, 0 to disable
+
 
 // Internal methods
 static double cur_ang_rad();
@@ -81,6 +86,12 @@ static int has_collided_left();
 static int has_collided_right();
 static int has_collided();
 static void start_avoid();
+
+static void get_boundaries();
+static void add_boundary(double x, double y, double width, double height);
+static void add_boundary(ObjectInfo_t obj);
+char get_bound_flag();
+void set_bound_flag(char value);
 
 
 #pragma region Base_User_Functions
@@ -582,6 +593,55 @@ static void start_avoid() {
 	// Otherwise nothing was triggered so do nothing
 }
 
+
+#pragma endregion
+
+#pragma region Boundaries
+
+/**
+ * Returns the current value of boundary_enable
+ * @return boundary_enable
+ */
+char get_bound_flag() {
+	return boundary_enable;
+}
+/**
+ * Enables or disables boundary_enable
+ * @param value
+ */
+void set_bound_flag(char value) {
+	if(value == 0) boundary_enable = 0;
+	else boundary_enable = 1;
+}
+
+/**
+ * Returns a boundary at a given index
+ * @return Boundary_t at given index
+ */
+Boundary_t get_boundary(int index) {
+	return boundaries[index];
+}
+/**
+ * Adds boundary to the boundary array.  
+ * @param x
+ * @param y
+ * @param width
+ * @param height
+ */
+void add_boundary(double x, double y, double width, double height) {
+	Boundary_t new_bound = {x, y, width, height};
+	boundaries[num_boundaries] = new_bound;
+	num_boundaries += 1;
+}
+/**
+ * Adds boundary to the boundary array. Assumes a circular object. 
+ * @param obj
+ */
+void add_boundary(ObjectInfo_t obj) {
+	Boundary_t new_bound = {obj.pos.x, obj.pos.y, obj.len, obj.len};
+	boundaries[num_boundaries] = new_bound;
+	num_boundaries += 1;
+}
 
 #pragma endregion
 
