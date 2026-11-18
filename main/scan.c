@@ -11,39 +11,79 @@
 #include "movement.h"
 
 
+static SensorData_t sensor_data[SCAN_STEPS];
+static ObjectInfo_t objects[MAX_OBJECTS];
+static ScanMode_t scan_mode;
+static char str[50];
+static int cur_index = 0;
+static int obj_count = 0;
+
+
+static void send_table();
+static void scan_ahead(double *dist_ahead, int use_IR);
+
+static void scan_clean();
+static int scan_find_objs();
+static int scan_get_smallest();
+
+static void scan_send_obj_table();
+
+static void read_loc();
 static int outlier_ratio(float one, float two);
-static void fix_outliers(SensorData_t sensor_data[], int len);
-static void smooth_ping(SensorData_t sensor_data[], int len, int threshold);
-static void smooth_ir(SensorData_t sensor_data[], int len, int threshold);
+static void fix_outliers();
+static void smooth_ping(int threshold);
+static void smooth_ir(int threshold);
 static double convert_s_ang(double a_s, double d_s);
 static void convert_obj(ObjectInfo_t *object);
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section);
 static float get_linear_size(SensorDataSection_t *data_section);
 
+
+/**
+ * @brief Initize IR, Ping, and servo for scanning
+ */
+void scan_init() {
+	adc_init();
+    ping_init();
+    servo_init();
+}
+
+
 /**
  * Do scan on CyBot and save the data
  * @param sensor_data
  */
-void scan_start(SensorData_t sensor_data[]) {
-	int i;
+void scan_start(ScanMode_t mode) {
+	cur_index = 0;
+	scan_mode = mode;
+}
 
-	float sound_distance, ir_distance;
-
-	float degrees = 0.0;
-
-	for (i = 0; i < SCAN_STEPS; i++) {
-		degrees = i * SCAN_RESOLUTION + MIN_ANGLE;
-
-		servo_move(degrees);
-
-		ir_distance = adc_get_dist(adc_read());
-		sound_distance = ping_cycles_to_cm(ping_read());
-	
-		sensor_data[i].s_dist = (float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
-		sensor_data[i].ir_dist = (float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
-	
-        sensor_data[i].ang = degrees;
+/**
+ * @brief Do the next scan interval
+ * @returns 1 if successful
+ */
+int scan_update() {
+	// If we aren't scanning don't update
+	if (scan_mode == SCAN_NONE) {
+		return 0;
 	}
+
+	read_loc();
+	
+	// If increasing the cur_index is out of bounds, reset the index
+	if (++cur_index >= SCAN_STEPS) {
+
+		// If we are only scanning once, then stop the scan
+		if (scan_mode == SCAN_ONCE) {
+			scan_mode = SCAN_NONE;
+		}
+		cur_index = 0;
+
+		scan_send_all();
+	}
+
+	// We made it through, so we successfully read the sensor interval
+	return 1;
 }
 
 
@@ -63,12 +103,19 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 }
 
 
+void scan_uart_send() {
+	uart_sendStr("**Raw noisy sensor data**\r\n");
+    send_table();
+
+	scan_clean();
+}
+
+
 /**
  * Send scan back to the uart connection
  * @param sensor_data
  */
-void scan_send_table(SensorData_t sensor_data[]) {
-	static char str[50];
+static void send_table() {
 	int i;
 
 	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
@@ -90,12 +137,12 @@ void scan_send_table(SensorData_t sensor_data[]) {
  * @param sensor_data array of SensorData
  * @param len length of sensor_data array
  */
-void scan_clean(SensorData_t sensor_data[], int len) {
+void scan_clean() {
 
 	int i = 0;
 
 	// Step 1: Elimantie all data over 1m
-	for (i = 0; i < len; i++) {
+	for (i = 0; i < SCAN_STEPS; i++) {
 		if (sensor_data[i].s_dist > PING_RANGE) {
 			sensor_data[i].s_dist = PING_RANGE;
 		}
@@ -105,12 +152,12 @@ void scan_clean(SensorData_t sensor_data[], int len) {
 	}
 
 
-	// fix_outliers(sensor_data, len);
+	// fix_outliers(sensor_data, SCAN_STEPS);
 
-	smooth_ping(sensor_data, len, JUMP_THRESHOLD);
-	smooth_ir(sensor_data, len, JUMP_THRESHOLD);
+	smooth_ping(JUMP_THRESHOLD);
+	smooth_ir(JUMP_THRESHOLD);
 
-	// smooth(sensor_data, len, JUMP_THRESHOLD);
+	// smooth(sensor_data, SCAN_STEPS, JUMP_THRESHOLD);
 }
 
 
@@ -121,7 +168,7 @@ void scan_clean(SensorData_t sensor_data[], int len) {
  * @param objects array of objects
  * @returns objects found count
  */
-int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
+int scan_find_objs() {
 	// Find edges
 
 	int i;
@@ -129,7 +176,7 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 	ObjectInfo_t object;
 	SensorDataSection_t section;
 
-	int obj_index = 0;
+	obj_count = 0;
 	
 	int start = DATA_START_POS;
 
@@ -146,8 +193,8 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 				section.s_dist <= MAX_OBJ_DIST
 			) {
 				if (identify_object(&object, &section)) {
-					object.num = obj_index + 1;
-					objects[obj_index++] = object;
+					object.num = obj_count + 1;
+					objects[obj_count++] = object;
 				}
 			}
 
@@ -157,13 +204,11 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 
 
 	section.start_ang = sensor_data[start].ang;
-	section.end_ang = sensor_data[len - 1].ang;
+	section.end_ang = sensor_data[SCAN_STEPS - 1].ang;
 	section.s_dist = sensor_data[start].s_dist;
 	section.ir_dist = sensor_data[start].ir_dist;
 
-	// Don't count the last section as an object
-
-	return obj_index;
+	return obj_count;
 }
 
 
@@ -172,11 +217,11 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
  * @param len length
  * @returns index in objects of smallest object
  */
-int scan_get_smallest(ObjectInfo_t *objects, int len) {
+int scan_get_smallest() {
 	int min = 0;
 	int i;
 
-	for (i = 1; i < len; i++) {
+	for (i = 1; i < SCAN_STEPS; i++) {
 		if (objects[i].len < objects[min].len) {
 			min = i;
 		}
@@ -191,7 +236,7 @@ int scan_get_smallest(ObjectInfo_t *objects, int len) {
  * @param objects
  * @param object_count
  */
-void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
+void scan_send_obj_table() {
 	char str[50];
 	int i;
 	ObjectInfo_t object;
@@ -199,7 +244,7 @@ void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
 	sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
 	uart_sendStr(str);
 
-	for(i = 0; i < object_count; i++) {
+	for(i = 0; i < obj_count; i++) {
 		object = objects[i];
 		sprintf(
 			str, 
@@ -214,6 +259,22 @@ void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
 }
 
 /* -------------------- Internal Methods -------------------- */
+
+/**
+ * Read Location
+ * @brief Moves the servo to a location and writes the IR and Ping distnaces to data param
+ */
+static void read_loc() {
+	float angle = cur_index * SCAN_RESOLUTION + MIN_ANGLE;
+	servo_move(angle);
+
+	double ir_distance = adc_get_dist(adc_read());
+	double sound_distance = ping_cycles_to_cm(ping_read());
+
+	sensor_data[cur_index].s_dist = 	(float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
+	sensor_data[cur_index].ir_dist = 	(float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
+	sensor_data[cur_index].ang = angle;
+}
 
 /**
  * Find the ratio of the outliers
@@ -236,14 +297,14 @@ static int outlier_ratio(float one, float two) {
  * @param len
  * @deprecated
  */
-static void fix_outliers(SensorData_t sensor_data[], int len) {
+static void fix_outliers() {
 	int i;
 	SensorData_t pre, cur, nxt;
 	float pre_dt_s, pre_dt_ir, nxt_dt_s, nxt_dt_ir;
 
 	float avg_s, avg_ir;
 
-	for (i = 1; i < len - 1; i++) {
+	for (i = 1; i < SCAN_STEPS - 1; i++) {
 
 		pre = sensor_data[i - 1];
 		cur = sensor_data[i];
@@ -291,7 +352,7 @@ static void fix_outliers(SensorData_t sensor_data[], int len) {
  * @param len 
  * @param threshold 
  */
-static void smooth_ping(SensorData_t sensor_data[], int len, int threshold) {
+static void smooth_ping(int threshold) {
 
 	int start = DATA_START_POS;
 	int i, j;
@@ -299,7 +360,7 @@ static void smooth_ping(SensorData_t sensor_data[], int len, int threshold) {
 	float delta;
 	float tot, avg;
 	
-	for (i = start + 1; i < DATA_END_POS && i < len; i++) {
+	for (i = start + 1; i < DATA_END_POS && i < SCAN_STEPS; i++) {
 
 		delta = fabsf(sensor_data[i].s_dist - sensor_data[start].s_dist);
 		
@@ -324,7 +385,7 @@ static void smooth_ping(SensorData_t sensor_data[], int len, int threshold) {
 /**
  * Smooth IR
  */
-static void smooth_ir(SensorData_t sensor_data[], int len, int threshold) {
+static void smooth_ir(int threshold) {
 
 	int start = DATA_START_POS;
 	int i, j;
@@ -333,7 +394,7 @@ static void smooth_ir(SensorData_t sensor_data[], int len, int threshold) {
 	float tot, avg;
 
 
-	for (i = start + 1; i < DATA_END_POS && i < len; i++) {
+	for (i = start + 1; i < DATA_END_POS && i < SCAN_STEPS; i++) {
 
 		delta = fabsf(sensor_data[i].ir_dist - sensor_data[start].ir_dist);
 		
