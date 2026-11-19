@@ -9,43 +9,118 @@
 #include "ping.h"
 #include "servo.h"
 #include "movement.h"
+#include "clean_data.h"
 
 
+static SensorData_t sensor_data[SCAN_STEPS];
+static ObjectInfo_t objects[MAX_OBJECTS];
+static ScanMode_t scan_mode;
+static char str[50];
+static int cur_index = 0;
+static int obj_count = 0;
+
+
+static void send_d_table();
+
+static void scan_clean();
+static int scan_find_objs();
+static int scan_get_smallest();
+
+static void send_o_table();
+
+static void read_loc();
 static int outlier_ratio(float one, float two);
-static void fix_outliers(SensorData_t sensor_data[], int len);
-static void smooth_ping(SensorData_t sensor_data[], int len, int threshold);
-static void smooth_ir(SensorData_t sensor_data[], int len, int threshold);
+static void fix_outliers();
+static void smooth_ping(int threshold);
+static void smooth_ir(int threshold);
 static double convert_s_ang(double a_s, double d_s);
 static void convert_obj(ObjectInfo_t *object);
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section);
 static float get_linear_size(SensorDataSection_t *data_section);
 
+
+/**
+ * @brief Initize IR, Ping, and servo for scanning
+ */
+void scan_init() {
+	adc_init();
+    ping_init();
+    servo_init();
+}
+
+
 /**
  * Do scan on CyBot and save the data
  * @param sensor_data
  */
-void scan_start(SensorData_t sensor_data[]) {
-	int i;
-
-	float sound_distance, ir_distance;
-
-	float degrees = 0.0;
-
-	for (i = 0; i < SCAN_STEPS; i++) {
-		degrees = i * SCAN_RESOLUTION + MIN_ANGLE;
-
-		servo_move(degrees);
-
-		ir_distance = adc_get_dist(adc_read());
-		sound_distance = ping_cycles_to_cm(ping_read());
-	
-		sensor_data[i].s_dist = (float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
-		sensor_data[i].ir_dist = (float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
-	
-        sensor_data[i].ang = degrees;
-	}
+void scan_start(ScanMode_t mode) {
+	cur_index = 0;
+	scan_mode = mode;
 }
 
+/**
+ * @brief Do the next scan interval
+ * @returns 1 if successful
+ */
+int scan_update() {
+	// If we aren't scanning don't update
+	if (scan_mode == SCAN_NONE) {
+		return 0;
+	}
+
+	read_loc();
+	
+	// If increasing the cur_index is out of bounds, reset the index
+	if (++cur_index >= SCAN_STEPS) {
+
+		// If we are only scanning once, then stop the scan
+		if (scan_mode == SCAN_ONCE) {
+			scan_mode = SCAN_NONE;
+		}
+		cur_index = 0;
+
+		scan_uart_send();
+	}
+
+	// We made it through, so we successfully read the sensor interval
+	return 1;
+}
+
+/**
+ * Blocking scan function (i.e. won't exit until full scan is complete)
+ */
+void scan_block() {
+	cur_index = 0;
+	scan_mode = SCAN_ONCE;
+
+	while (scan_update());
+}
+
+void scan_arround() {
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+	
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+
+	scan_block();
+	move_turn_rel(72.0);
+	move_block();
+}
 
 /**
  * Do scan on CyBot for only the angle directly ahead and return the sound data
@@ -56,7 +131,6 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);
 
 	float sound_d = ping_cycles_to_cm(ping_read());
-	
 	// subtract distance from sensor to front of CyBot
 	*dist_ahead = (float)(sound_d - CYBOT_FRONT_TO_SENSOR);
 
@@ -64,55 +138,31 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 
 
 /**
- * Send scan back to the uart connection
- * @param sensor_data
+ * @brief Send data that the server expects after a complete scan
  */
-void scan_send_table(SensorData_t sensor_data[]) {
-	static char str[50];
-	int i;
+void scan_uart_send() {
+	uart_sendStr("**Raw noisy sensor data**\r\n");
+    send_d_table();
 
-	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
-
-	uart_sendStr(str);
-
-	for(i = 0; i < SCAN_STEPS; i++) {
-		// Print Data Line
-		sprintf(str, "%d\t\t%f\t\t%f\r\n", sensor_data[i].ang, sensor_data[i].s_dist, sensor_data[i].ir_dist);
-
-		uart_sendStr(str);
-	}
+	clean_data(sensor_data, SCAN_STEPS);
+    
+    // Send Cleaned Sensor Data
+    uart_sendStr("** Cleaned data **\r\n");
+    send_d_table();
+    
+    // Determine Object count
+    scan_find_objs();
+    
+    // Send the object table to PuTTy
+    send_o_table();
+    
+    int smallest_index = scan_get_smallest();
+    sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
+    uart_sendStr(str);
 }
 
 
-/**
- * Clean Data
- * @brief Cleans sensor data array by using edge-averages
- * @param sensor_data array of SensorData
- * @param len length of sensor_data array
- */
-void scan_clean(SensorData_t sensor_data[], int len) {
-
-	int i = 0;
-
-	// Step 1: Elimantie all data over 1m
-	for (i = 0; i < len; i++) {
-		if (sensor_data[i].s_dist > PING_RANGE) {
-			sensor_data[i].s_dist = PING_RANGE;
-		}
-		if (sensor_data[i].ir_dist > IR_RANGE) {
-			sensor_data[i].ir_dist = IR_RANGE;
-		}
-	}
-
-
-	// fix_outliers(sensor_data, len);
-
-	smooth_ping(sensor_data, len, JUMP_THRESHOLD);
-	smooth_ir(sensor_data, len, JUMP_THRESHOLD);
-
-	// smooth(sensor_data, len, JUMP_THRESHOLD);
-}
-
+/* -------------------- Internal Methods -------------------- */
 
 /**
  * Find objects and their sizes, return the number of objects added to the array
@@ -121,7 +171,7 @@ void scan_clean(SensorData_t sensor_data[], int len) {
  * @param objects array of objects
  * @returns objects found count
  */
-int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
+static int scan_find_objs() {
 	// Find edges
 
 	int i;
@@ -129,7 +179,7 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 	ObjectInfo_t object;
 	SensorDataSection_t section;
 
-	int obj_index = 0;
+	obj_count = 0;
 	
 	int start = DATA_START_POS;
 
@@ -146,8 +196,8 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 				section.s_dist <= MAX_OBJ_DIST
 			) {
 				if (identify_object(&object, &section)) {
-					object.num = obj_index + 1;
-					objects[obj_index++] = object;
+					object.num = obj_count + 1;
+					objects[obj_count++] = object;
 				}
 			}
 
@@ -157,13 +207,11 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
 
 
 	section.start_ang = sensor_data[start].ang;
-	section.end_ang = sensor_data[len - 1].ang;
+	section.end_ang = sensor_data[SCAN_STEPS - 1].ang;
 	section.s_dist = sensor_data[start].s_dist;
 	section.ir_dist = sensor_data[start].ir_dist;
 
-	// Don't count the last section as an object
-
-	return obj_index;
+	return obj_count;
 }
 
 
@@ -172,11 +220,11 @@ int scan_find_objs(SensorData_t sensor_data[], int len, ObjectInfo_t* objects) {
  * @param len length
  * @returns index in objects of smallest object
  */
-int scan_get_smallest(ObjectInfo_t *objects, int len) {
+static int scan_get_smallest() {
 	int min = 0;
 	int i;
 
-	for (i = 1; i < len; i++) {
+	for (i = 1; i < SCAN_STEPS; i++) {
 		if (objects[i].len < objects[min].len) {
 			min = i;
 		}
@@ -187,11 +235,31 @@ int scan_get_smallest(ObjectInfo_t *objects, int len) {
 
 
 /**
+ * Send scan back to the uart connection
+ * @param sensor_data
+ */
+static void send_d_table() {
+	int i;
+
+	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
+
+	uart_sendStr(str);
+
+	for(i = 0; i < SCAN_STEPS; i++) {
+		// Print Data Line
+		sprintf(str, "%d\t\t%f\t\t%f\r\n", sensor_data[i].ang, sensor_data[i].s_dist, sensor_data[i].ir_dist);
+
+		uart_sendStr(str);
+	}
+}
+
+
+/**
  * Send Object Table
  * @param objects
  * @param object_count
  */
-void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
+static void send_o_table() {
 	char str[50];
 	int i;
 	ObjectInfo_t object;
@@ -199,7 +267,7 @@ void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
 	sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
 	uart_sendStr(str);
 
-	for(i = 0; i < object_count; i++) {
+	for(i = 0; i < obj_count; i++) {
 		object = objects[i];
 		sprintf(
 			str, 
@@ -213,162 +281,21 @@ void scan_send_obj_table(ObjectInfo_t *objects, int object_count) {
 	}
 }
 
-/* -------------------- Internal Methods -------------------- */
 
 /**
- * Find the ratio of the outliers
- * @param one first number
- * @param two second number
+ * Read Location
+ * @brief Moves the servo to a location and writes the IR and Ping distnaces to data param
  */
-static int outlier_ratio(float one, float two) {
-	if (one > 40.0 && two > 40.0) {
-		return 1;
-	}
+static void read_loc() {
+	float angle = cur_index * SCAN_RESOLUTION + MIN_ANGLE;
+	servo_move(angle);
 
-	float val = fabsf(one / two);
+	double ir_distance = adc_get_dist(adc_read());
+	double sound_distance = ping_cycles_to_cm(ping_read());
 
-	return 0.67 < val && val < 1.5;
-}
-
-/**
- * Fix Outliers
- * @param sensor_data
- * @param len
- * @deprecated
- */
-static void fix_outliers(SensorData_t sensor_data[], int len) {
-	int i;
-	SensorData_t pre, cur, nxt;
-	float pre_dt_s, pre_dt_ir, nxt_dt_s, nxt_dt_ir;
-
-	float avg_s, avg_ir;
-
-	for (i = 1; i < len - 1; i++) {
-
-		pre = sensor_data[i - 1];
-		cur = sensor_data[i];
-		nxt = sensor_data[i + 1];
-		
-		// pre_dt_s = cur.s_dist - pre.s_dist;
-		pre_dt_ir = cur.ir_dist - pre.ir_dist;
-
-		// nxt_dt_s = cur.s_dist - nxt.s_dist;
-		nxt_dt_ir = cur.ir_dist - nxt.ir_dist;
-		
-		// avg_s = (pre.s_dist + nxt.s_dist) / 2.0;
-		avg_ir = (pre.ir_dist + nxt.ir_dist) / 2.0;
-
-		/*
-		if (outlier_ratio(pre_dt_s, nxt_dt_s)) {
-			if (pre_dt_s > OUTLIER_THRESHOLD && nxt_dt_s > OUTLIER_THRESHOLD) {
-				sensor_data[i].s_dist = avg_s;
-			}
-			else if (pre_dt_s < -OUTLIER_THRESHOLD && nxt_dt_s < -OUTLIER_THRESHOLD) {
-				sensor_data[i].s_dist = avg_s;
-			}
-		}
-		*/
-		
-		if (outlier_ratio(pre_dt_ir, nxt_dt_ir)) {
-
-			if (pre_dt_ir > OUTLIER_THRESHOLD && nxt_dt_ir > OUTLIER_THRESHOLD) {
-				sensor_data[i].ir_dist = avg_ir;
-			}
-			
-	
-			if (pre_dt_ir < -OUTLIER_THRESHOLD && nxt_dt_ir < -OUTLIER_THRESHOLD) {
-				sensor_data[i].ir_dist = avg_ir;
-			}
-		}
-
-	}
-}
-
-/**
- * @brief Smooth Ping Data
- * 
- * @param sensor_data 
- * @param len 
- * @param threshold 
- */
-static void smooth_ping(SensorData_t sensor_data[], int len, int threshold) {
-
-	int start = DATA_START_POS;
-	int i, j;
-
-	float delta;
-	float tot, avg;
-	
-	for (i = start + 1; i < DATA_END_POS && i < len; i++) {
-
-		delta = fabsf(sensor_data[i].s_dist - sensor_data[start].s_dist);
-		
-		if (delta > threshold || i == DATA_END_POS - 1) {
-			tot = 0.0;
-			for (j = start; j < i; j++) {
-				tot += sensor_data[j].s_dist;
-			}
-				
-			avg = tot / (float)(i - start);
-				
-			for (j = start; j < i; j++) {
-				sensor_data[j].s_dist = avg;
-			}
-			
-			start = i;
-		}
-		i++;
-	}
-}
-
-/**
- * Smooth IR
- */
-static void smooth_ir(SensorData_t sensor_data[], int len, int threshold) {
-
-	int start = DATA_START_POS;
-	int i, j;
-
-	float delta;
-	float tot, avg;
-
-
-	for (i = start + 1; i < DATA_END_POS && i < len; i++) {
-
-		delta = fabsf(sensor_data[i].ir_dist - sensor_data[start].ir_dist);
-		
-		if ((delta > threshold && i - start > 1) || i == DATA_END_POS - 1) {
-			tot = 0.0;
-			for (j = start; j < i; j++) {
-				tot += sensor_data[j].ir_dist;
-			}
-				
-			avg = tot / (float)(i - start);
-				
-			for (j = start; j < i; j++) {
-				sensor_data[j].ir_dist = avg;
-			}
-			
-			start = i;
-		}
-		i++;
-	}
-	
-}
-
-/**
- * Convert Sensor Angle to Bot Angle
- * @param a_s angle in degrees
- * @param d_s distance in cm
- * @deprecated
- */
-static double convert_s_ang(double a_s, double d_s) {
-	a_s = (a_s - 90.0) * DEG_RAD;
-	d_s = d_s + 6.0;
-	// np.atan((clean_s_dists * np.sin(new_rads)) / (clean_s_dists * np.cos(new_rads) + 10.0)) + (np.pi / 2.0)
-	double corrected = atan((d_s * sin(a_s)) / (d_s * cos(a_s) + 10.0)) + M_PI_2;
-	return corrected * RAD_DEG;
-
+	sensor_data[cur_index].s_dist = 	(float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
+	sensor_data[cur_index].ir_dist = 	(float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
+	sensor_data[cur_index].ang = angle;
 }
 
 
