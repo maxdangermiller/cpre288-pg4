@@ -17,56 +17,16 @@ class CybotUART:
 		self.auto_mode = False
 		self.data_stack = deque()
 
+	"""Background task that waits for and handles new server messages."""
 	def receive_messages(self):
 		pending = ""
 		
-		"""Background task that waits for and handles new server messages."""
 		while True:
 			try:
-				raw_data = self.cybot_socket.recv(1028)
-				if not raw_data:
-					print("\nDisconnected from server.")
-					break
-
-				data = raw_data.decode()
-				lines = data.splitlines()
-
-				if len(lines) == 0:
-					pending = data
-					continue
-
-				if (self.last_cmd == 'q'):
-					line = lines[0]
-					nums = line.replace("(", '').replace(')', '').split(", ")
-					self.cybot_pos = (float(nums[0]), float(nums[1]), float(nums[2]))
-					continue
-				
-				# If there's something pending, go ahead and write it with the remainer of the line
-				if len(pending) > 0:
-					# print("Wrote Pending.")
-					self.data_stack.append(pending + lines[0].replace('\t', ' '))
-					print(self.data_stack[-1])
-					pending = ""
-
-				# Otherwise if there are more than 1 line, go ahead and write the first one
-				elif len(lines) > 1:
-					self.data_stack.append(lines[0].replace('\t', ' '))
-					print(self.data_stack[-1])
+				raw = self.cybot_socket.recv(1028)
 				
 
-				# If there are more than 2 lines, write all except the last one
-				for line in lines[1:-1]:
-					self.data_stack.append(line.replace('\t', ' '))
-					print(self.data_stack[-1])
 
-				# If the last line is complete, write it
-				if data[len(data) - 1] == '\n':
-					self.data_stack.append(lines[len(lines) - 1].replace('\t', ' '))
-					print(self.data_stack[-1])
-				
-				# Otherwise if it's not complete set the line as pending
-				else:
-					pending = lines[len(lines) - 1].replace('\t', ' ')
 
 			except (ConnectionResetError, OSError):
 				break
@@ -109,7 +69,7 @@ class CybotUART:
 	def getDataStack(self) -> deque:
 		return self.data_stack
 
-	def getCyBotPos(self) -> tuple[float]:
+	def getCyBotPos(self) -> tuple[float, float, float]:
 		return self.cybot_pos
 
 
