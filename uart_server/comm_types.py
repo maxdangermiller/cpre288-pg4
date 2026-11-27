@@ -2,6 +2,37 @@ from dataclasses import dataclass
 import struct
 from typing import Any
 
+
+@dataclass
+class Pos:			    # 12 bytes
+    x: float			# 4 bytes
+    y: float			# 4 bytes
+    a: float			# 4 bytes
+    
+    def encode(self) -> bytearray:
+        return bytearray(struct.pack('<fff', self.x, self.y, self.a))
+    
+    @classmethod
+    def decode(cls, data: bytearray):
+        if len(data) != Pos.size():
+            raise ValueError
+        
+        x, y, a = struct.unpack('<fff', data)
+        
+        return cls(x=x, y=y, a=a)
+ 
+    @classmethod
+    def size(cls) -> int:
+        return 12
+    
+    def __str__(self) -> str:
+        return f"({self.x}, {self.y}, {self.a})"
+    
+    def __repr__(self) -> str:
+        return self.__str__()
+    
+
+
 @dataclass
 class ObjectInfo:		# 44 bytes
     num:int         	# 4 bytes
@@ -41,32 +72,3 @@ class ObjectInfo:		# 44 bytes
     def size(cls) -> int:
         return 44
 
-
-@dataclass
-class Pos:			    # 12 bytes
-    x: float			# 4 bytes
-    y: float			# 4 bytes
-    a: float			# 4 bytes
-    
-    def encode(self) -> bytearray:
-        return bytearray(struct.pack('fff', self.x, self.y, self.a))
-    
-    @classmethod
-    def decode(cls, data: bytearray):
-        if len(data) != Pos.size():
-            raise ValueError
-        
-        x, y, a = struct.unpack('fff', data)
-        
-        return cls(x=x, y=y, a=a)
- 
-    @classmethod
-    def size(cls) -> int:
-        return 12
-    
-    def __str__(self) -> str:
-        return f"({self.x}, {self.y}, {self.a})"
-    
-    def __repr__(self) -> str:
-        return self.__str__()
-    

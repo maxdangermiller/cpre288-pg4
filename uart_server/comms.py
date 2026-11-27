@@ -3,80 +3,95 @@ from collections import deque
 import struct
 from comm_types import ObjectInfo, Pos
 
-# Conductor -> CyBot Commands (command_id, expected size in bytes)
-CYBOT_CMD_TYPES = {
-    0x01: 3,		# Move Relative
-    0x02: 3,		# Turn Relative
-    0x03: 13,		# Move To
-    0x04: 1,		# Return Home
-    0x05: 1,		# Get Position
-    0x06: 1,		# Map (Scan)
-    0x08: 1,		# Get Objects
-    0x09: 1			# Get Distance in Front
-}
+STATUS_SUCCESS = 0x00
+STATUS_FAILED = 0x01
 
-# CyBot -> Conductor Commands size in bytes
-CONDUCTOR_CMD_TYPES = {
-    0x10: 	14,		# Obstacle encountered (CyBot)
-    0x11: 	13,		# Auto Move Update (CyBot)
-    0x12: 	-1,		# Auto Scan Update (CyBot)
-    0x13:	9		# Border Detected
+# Bytes needed before we know a message's full size (fixed-size messages are already complete)
+HEADER_SIZES = {
+    0x10:	14,		# Obstacle Encountered
+    0x11:	13,		# Auto Move Update
+    0x12:	3,		# Auto Scan Update		[ID] [Count]
+    0x13:	9,		# Border Detected
+    0x81:	2,		# Move Relative reply	[ID] [Status]
+    0x82:	2,		# Turn Relative reply
+    0x83:	2,		# Move To reply
+    0x84:	2,		# Return Home reply
+    0x85:	2,		# Get Position reply	(+ pose on success)
+    0x86:	2,		# Map (Scan) reply
+    0x88:	2,		# Get Objects reply		(+ object list on success)
+    0x89:	2		# Get Distance reply	(+ float on success)
 }
 
 class CyBotComms:
     def __init__(self) -> None:
         self.__queue: deque[bytearray] = deque()
-        self.__reading_cmd: bool = False
-        self.__cur_cmd: int = 0x00
-        self.__bytes_left: int = 0
         self.__cur_section: bytearray = bytearray()
-        self.__obj_size_wait: bool = False
 
 
     def load_msg(self, data:bytes) -> None:
 
         for byte in data:
-            
-            # Add the byte to the current section
+
+            # Ignore stray bytes until we see the start of a known message
+            if len(self.__cur_section) == 0 and byte not in HEADER_SIZES:
+                continue
+
             self.__cur_section.append(byte)
-            
-            # For debugging
-            # print(f"LOADING: {self.__cur_section.hex(' ').upper()}")
 
-            # If we're not already reading a command, then start reading the next one
-            if not self.__reading_cmd:
-                if byte in CONDUCTOR_CMD_TYPES:
-                    self.__reading_cmd = True
-                    self.__cur_cmd = byte
-                    
-                    # Write the number of bytes remaining, minus 1 since we've already read the first byte (the command id)
-                    self.__bytes_left = CONDUCTOR_CMD_TYPES[byte] - 1
-                
-                    # Handle "scan update" differently since we don't know how many objects there will be
-                    if self.__cur_cmd == 0x12:
-                        self.__obj_size_wait = True
-     
-                continue
-            
-   
-            if self.__cur_cmd == 0x12 and self.__obj_size_wait:
-                # There are 44 bytes per object, and this byte defines the number of objects to expect
-                self.__bytes_left = 44 * byte
-                self.__obj_size_wait = False
-                continue
-
-            self.__bytes_left -= 1
-
-
-            # print(f"LOADING: {self.__cur_section.hex(' ').upper()}")
-
-
-            if self.__bytes_left <= 0:
+            # Once we have the whole message, queue it and start the next one
+            if len(self.__cur_section) == self.__expected_size():
                 self.__queue.append(self.__cur_section.copy())
                 self.__cur_section.clear()
-                self.__cur_cmd = 0x00
-                self.__reading_cmd = False
+    
 
+    def __expected_size(self) -> int:
+        msg = self.__cur_section
+        cmdId = msg[0]
+
+        # Not enough bytes yet to know the full size
+        if len(msg) < HEADER_SIZES[cmdId]:
+            return HEADER_SIZES[cmdId]
+
+        # A failed reply ends right after the status byte
+        if cmdId >= 0x80 and msg[1] == STATUS_FAILED:
+            return 2
+
+        # [0x12] [Object Count (2 bytes)] [Object list]
+        if cmdId == 0x12:
+            count = struct.unpack('<H', msg[1:3])[0]
+            return 3 + ObjectInfo.size() * count
+
+        # [0x85] [Status] [X] [Y] [HEADING]
+        if cmdId == 0x85:
+            return 2 + Pos.size()
+
+        # [0x88] [Status] [Object Count (2 bytes)] [Object list]
+        if cmdId == 0x88:
+
+            # Wait for both count bytes before reading the count
+            if len(msg) < 4:
+                return 4
+
+            count = struct.unpack('<H', msg[2:4])[0]
+            return 4 + ObjectInfo.size() * count
+
+        # [0x89] [Status] [Distance]
+        if cmdId == 0x89:
+            return 2 + 4
+
+        return HEADER_SIZES[cmdId]
+    
+    def __decode_object_list(self, data:bytearray) -> list[ObjectInfo]:
+        # [Object Count (2 bytes)] [Object list]
+        count = struct.unpack('<H', data[0:2])[0]
+
+        objs = []
+        for i in range(count):
+            start = 2 + (ObjectInfo.size() * i)
+            objs.append(ObjectInfo.decode(data[start : start + ObjectInfo.size()]))
+
+        return objs
+    
     def next(self) -> bytearray:
         return self.__queue.popleft()
 
@@ -87,6 +102,10 @@ class CyBotComms:
             return bytearray()
 
     def peek_cmd(self) -> int:
+        # Nothing queued, so there's no command to peek at
+        if self.empty():
+            return -1
+
         return self.peek()[0]
 
     def empty(self) -> bool:
@@ -104,28 +123,97 @@ class CyBotComms:
         if cmdId == 0x11:
             return struct.unpack('<Bfff', cmd)
 
-        # [0x12] [Object count] [Object list]
+        # [0x12] [Object Count (2 bytes)] [Object list]
         if cmdId == 0x12:
-            c = cmd[1]
-            
-            objs = []
-            for i in range(c):
-                start = 2 + (44 * i)
-                # print(cmd[start: start + 45].hex(' ').upper())
-                objs.append(ObjectInfo.decode(cmd[start: start + 44]))
-   
-            return cmdId, c, objs
+            objs = self.__decode_object_list(cmd[1:])
+            return cmdId, len(objs), objs
         
         
         # [0x13] [Border X] [Border Y]
         if cmdId == 0x13:
             return struct.unpack('<Bff', cmd)
-            
+
+        # [0x81 - 0x84, 0x86] [Status]
+        if cmdId in (0x81, 0x82, 0x83, 0x84, 0x86):
+            return cmdId, cmd[1]
+
+        # [0x85] [Status] [X] [Y] [HEADING]
+        if cmdId == 0x85:
+            status = cmd[1]
+
+            # A failed reply ends after the status byte
+            if status == STATUS_FAILED:
+                return cmdId, status
+
+            return cmdId, status, Pos.decode(cmd[2:2 + Pos.size()])
+
+        # [0x88] [Status] [Object Count (2 bytes)] [Object list]
+        if cmdId == 0x88:
+            status = cmd[1]
+
+            # A failed reply ends after the status byte
+            if status == STATUS_FAILED:
+                return cmdId, status
+
+            objs = self.__decode_object_list(cmd[2:])
+            return cmdId, status, objs
+
+        # [0x89] [Status] [Distance in cm]
+        if cmdId == 0x89:
+            status = cmd[1]
+
+            # A failed reply ends after the status byte
+            if status == STATUS_FAILED:
+                return cmdId, status
+
+            return struct.unpack('<BBf', cmd)
 
         return 0,
 
     def decode_next(self) -> tuple:
         return self.decode(self.next())
+
+
+# Conductor -> CyBot commands
+
+def encode_move_relative(distance_mm:int) -> bytes:
+    # [0x01] [Distance in mm] (signed short)
+    return struct.pack('<Bh', 0x01, distance_mm)
+
+def encode_turn_relative(degrees:int) -> bytes:
+    # [0x02] [Turn in degrees] (signed short)
+    return struct.pack('<Bh', 0x02, degrees)
+
+def encode_move_to(pos:Pos) -> bytes:
+    # [0x03] [X] [Y] [HEADING]
+    return bytes([0x03]) + pos.encode()
+
+def encode_return_home() -> bytes:
+    # [0x04]
+    return bytes([0x04])
+
+def encode_get_position() -> bytes:
+    # [0x05]
+    return bytes([0x05])
+
+def encode_scan() -> bytes:
+    # [0x06]
+    return bytes([0x06])
+
+def encode_get_objects() -> bytes:
+    # [0x08]
+    return bytes([0x08])
+
+def encode_get_distance() -> bytes:
+    # [0x09]
+    return bytes([0x09])
+
+
+# Conductor -> CyBot update acknowledgements
+
+def encode_ack(updateId:int, status:int = STATUS_SUCCESS) -> bytes:
+    # [0x90 - 0x93] [Status], the ack ID is the update ID + 0x80
+    return bytes([updateId + 0x80, status])
 
 
 
@@ -136,14 +224,48 @@ if __name__ == "__main__":
     test.load_msg(bytes.fromhex("10 03"))
     test.load_msg(bytes(Pos(100, 200, 90).encode()))
 
-    
-    test.load_msg(bytes.fromhex("12 02"))
+
+    # scan update with 2 objects (count is 2 bytes, LSB first)
+    test.load_msg(bytes.fromhex("12 02 00"))
     test.load_msg(bytes(ObjectInfo(1, 90, 22, 20, 10, Pos(10, 20, 0), Pos(20, 30, 40)).encode()))
     test.load_msg(bytes(ObjectInfo(4, 180, 36, 20, 10, Pos(10, 20, 0), Pos(20, 30, 40)).encode()))
-    
+
+    # scan update with no objects
+    test.load_msg(bytes.fromhex("12 00 00"))
+
+    # stray bytes should be ignored
+    test.load_msg(bytes.fromhex("FF EE"))
+
+    # move relative succeeded, turn relative failed
+    test.load_msg(bytes.fromhex("81 00 82 01"))
+
+    # get position succeeded at (1.0mm, 2.0mm, 3.0 degrees)
+    test.load_msg(bytes.fromhex("85 00"))
+    test.load_msg(bytes(Pos(1, 2, 3).encode()))
+
+    # get objects failed, then succeeded with 1 object
+    test.load_msg(bytes.fromhex("88 01"))
+    test.load_msg(bytes.fromhex("88 00 01 00"))
+    test.load_msg(bytes(ObjectInfo(7, 45, 30, 28, 5, Pos(50, 60, 0), Pos(0, 0, 0)).encode()))
+
+    # get distance succeeded with 42.5cm
+    test.load_msg(bytes.fromhex("89 00"))
+    test.load_msg(struct.pack('<f', 42.5))
+
 
     while not test.empty():
         # print(test.peek().hex(' ').upper())
         # test.next()
         print(f"{test.decode_next()}")
     print(ObjectInfo(1, 90, 22, 20, 10, Pos(10, 20, 0), Pos(20, 30, 40)).encode().hex(' ').upper())
+
+    # Encoders (move forward 20mm should be 01 14 00)
+    print(f"Move Relative:  {encode_move_relative(20).hex(' ').upper()}")
+    print(f"Turn Relative:  {encode_turn_relative(-45).hex(' ').upper()}")
+    print(f"Move To:        {encode_move_to(Pos(100, 200, 90)).hex(' ').upper()}")
+    print(f"Return Home:    {encode_return_home().hex(' ').upper()}")
+    print(f"Get Position:   {encode_get_position().hex(' ').upper()}")
+    print(f"Scan:           {encode_scan().hex(' ').upper()}")
+    print(f"Get Objects:    {encode_get_objects().hex(' ').upper()}")
+    print(f"Get Distance:   {encode_get_distance().hex(' ').upper()}")
+    print(f"Ack 0x12:       {encode_ack(0x12).hex(' ').upper()}")
