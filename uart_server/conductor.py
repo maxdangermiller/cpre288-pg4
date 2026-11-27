@@ -1,17 +1,37 @@
 # Designed with https://visualtkinter.com - paste this file into File > Import there to edit it visually
+import math
 import tkinter as tk
-import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-import numpy as np
 from cybot_uart import CybotUART
+from comm_types import Pos
+from comms import (
+    STATUS_FAILED,
+    encode_move_relative,
+    encode_turn_relative,
+    encode_return_home,
+    encode_get_position,
+    encode_scan,
+    encode_get_objects
+)
+from map_state import MapState, CYBOT_RADIUS_MM
 
-MAP_X_MIN = -3000
-MAP_X_MAX = 3000
-MAP_Y_MIN = -3000
-MAP_Y_MAX = 3000
-MAP_GRID_STEP = 1000
+# CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
+CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
+
+# The testing area is 417cm x 202cm, and the CyBot can start anywhere in it facing any direction
+MAP_X_MIN = -4200
+MAP_X_MAX = 4200
+MAP_Y_MIN = -4200
+MAP_Y_MAX = 4200
+
+# How far one manual button press moves or turns the CyBot
+MANUAL_MOVE_MM = 20
+MANUAL_TURN_DEG = 45
+
+# How often to check for new messages from the CyBot
+TICK_MS = 100
 
 
 class ConductorUI:
@@ -26,7 +46,9 @@ class ConductorUI:
             f"+{(root.winfo_screenheight() - 700) // 2}"
         )
 
-        self.cybot = CybotUART("192.168.1.1", 288)
+        self.state = MapState()
+
+        self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
 
         self.title = tk.Label(root, text="SE8 Extended Mission", font=("Helvetica", 14, "bold"))
@@ -41,42 +63,33 @@ class ConductorUI:
         self.modeText = tk.Label(root, textvariable=self.modeState)
         self.modeText.place(x=90, y=600, width=160, height=30)
 
-        # self.objectListTxt = tk.StringVar()
-        # self.objectListTxt.set("")
+        # Shows what the CyBot last did, or why a button didn't do anything
+        self.statusState = tk.StringVar()
+        self.statusState.set("Connected")
 
-        # self.objectList = tk.Label(root, textvariable=self.objectListTxt)
-        # self.objectList.place(x=455, y=615, width=400, height=100)
+        self.statusText = tk.Label(root, textvariable=self.statusState, wraplength=270)
+        self.statusText.place(x=35, y=545, width=270, height=40)
 
         # Configure plot
         self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=root)
         self.ax = self.dataPlot.figure.add_subplot(111)
 
-        self.ax.set_xticks(range(MAP_X_MIN, MAP_X_MAX + 1, MAP_GRID_STEP))
-        self.ax.set_yticks(range(MAP_Y_MIN, MAP_Y_MAX + 1, MAP_GRID_STEP))
-        self.ax.grid(True)
-
-        self.dataPlot.draw()
+        self.update_plot()
         self.dataPlot.get_tk_widget().place(x=330, y=130, width=650, height=550)
 
-        self.obj_sizes = []
-        self.obj_x_cords = []
-        self.obj_y_cords = []
-
-        self.root.after(1000, self.update_plot)
-
-        self.forwardBtn = tk.Button(root, text="", command=self.on_forwardBtn)
+        self.forwardBtn = tk.Button(root, text="▲", command=self.on_forwardBtn)
         self.forwardBtn.place(x=140, y=180, width=60, height=60)
         root.bind("w", self.on_forwardBtn)
 
-        self.leftBtn = tk.Button(root, text="", command=self.on_leftBtn)
+        self.leftBtn = tk.Button(root, text="◀", command=self.on_leftBtn)
         self.leftBtn.place(x=60, y=260, width=60, height=60)
         root.bind("a", self.on_leftBtn)
 
-        self.rightBtn = tk.Button(root, text="", command=self.on_rightBtn)
+        self.rightBtn = tk.Button(root, text="▶", command=self.on_rightBtn)
         self.rightBtn.place(x=220, y=260, width=60, height=60)
         root.bind("d", self.on_rightBtn)
 
-        self.backBtn = tk.Button(root, text="", command=self.on_backBtn)
+        self.backBtn = tk.Button(root, text="▼", command=self.on_backBtn)
         self.backBtn.place(x=140, y=340, width=60, height=60)
         root.bind("s", self.on_backBtn)
 
@@ -84,7 +97,7 @@ class ConductorUI:
         self.mapBtn.place(x=35, y=430, width=110, height=40)
         root.bind("m", self.on_mapBtn)
 
-        self.posBtn = tk.Button(root, text="Q", command=self.on_posBtn)
+        self.posBtn = tk.Button(root, text="Pos", command=self.on_posBtn)
         self.posBtn.place(x=140, y=260, width=60, height=60)
 
         self.homeBtn = tk.Button(root, text="Return Home", command=self.on_homeBtn)
@@ -93,133 +106,173 @@ class ConductorUI:
         self.objMoveBtn = tk.Button(root, text="Move To Object", command=self.on_objMoveBtn)
         self.objMoveBtn.place(x=115, y=490, width=110, height=40)
 
+        self.root.after(TICK_MS, self.on_tick)
+
+
+    # Buttons
+
     def on_forwardBtn(self, *args):
-        self.cybot.send('w')
+        self.send_manual(encode_move_relative(MANUAL_MOVE_MM))
 
     def on_leftBtn(self, *args):
-        self.cybot.send('a')
+        # Counterclockwise is positive, so left is a positive turn
+        self.send_manual(encode_turn_relative(MANUAL_TURN_DEG))
 
     def on_rightBtn(self, *args):
-        self.cybot.send('d')
+        self.send_manual(encode_turn_relative(-MANUAL_TURN_DEG))
 
     def on_backBtn(self, *args):
-        self.cybot.send('s')
+        self.send_manual(encode_move_relative(-MANUAL_MOVE_MM))
 
     def on_mapBtn(self, *args):
-        self.cybot.send('m')
+        self.send_manual(encode_scan())
 
     def on_posBtn(self):
-        self.cybot.send('q')
+        self.send_manual(encode_get_position())
 
     def on_homeBtn(self):
-        self.cybot.send('r')
+        # TODO: Python should plan the route home and only send 0x04 for the final leg (needs pathfinding)
+        self.send_manual(encode_return_home())
 
     def on_objMoveBtn(self):
-        self.cybot.send('c')
+        # TODO: Needs target detection and pathfinding
+        self.statusState.set("Move To Object isn't implemented yet")
 
     def toggleMode(self):
-        if self.cybot.isAutoMode():
-            self.modeState.set("Current Mode: MANUAL")
-        else:
+        # The mode only lives in the Conductor, so nothing is sent to the CyBot
+        self.state.auto_mode = not self.state.auto_mode
+
+        if self.state.auto_mode:
             self.modeState.set("Current Mode: AUTO")
-        self.cybot.send('t')
+        else:
+            self.modeState.set("Current Mode: MANUAL")
+
+    def send_manual(self, cmd:bytes):
+        # The manual controls only work in manual mode
+        if self.state.auto_mode:
+            self.statusState.set("Switch to MANUAL to use the controls")
+            return
+
+        if not self.cybot.send_command(cmd):
+            self.statusState.set("Busy, waiting on the last command")
+            return
+
+        self.statusState.set("Waiting for the CyBot...")
+
+
+    # Messages from the CyBot
+
+    def on_tick(self):
+        updates_changed = self.handle_updates()
+        replies_changed = self.handle_replies()
+
+        # Only redraw when something on the map changed
+        if updates_changed or replies_changed:
+            self.update_plot()
+
+        self.root.after(TICK_MS, self.on_tick)
+
+    def handle_updates(self) -> bool:
+        changed = False
+
+        while not self.cybot.updates.empty():
+            msg = self.cybot.updates.get()
+            cmdId = msg[0]
+            changed = True
+
+            # [0x10] [Bumper] [X] [Y] [HEADING]
+            if cmdId == 0x10:
+                _, bumper, x, y, a = msg
+                self.state.pose = Pos(x, y, a)
+                self.state.add_bump(bumper, self.state.pose)
+
+            # [0x11] [X] [Y] [HEADING]
+            elif cmdId == 0x11:
+                _, x, y, a = msg
+                self.state.pose = Pos(x, y, a)
+
+            # [0x12] [Object Count] [Object list]
+            elif cmdId == 0x12:
+                _, count, objs = msg
+                self.state.add_objects(objs)
+
+            # [0x13] [Border X] [Border Y]
+            elif cmdId == 0x13:
+                _, border_x, border_y = msg
+                self.state.add_border(border_x, border_y)
+
+        return changed
+
+    def handle_replies(self) -> bool:
+        changed = False
+
+        while not self.cybot.replies.empty():
+            msg = self.cybot.replies.get()
+            cmdId = msg[0]
+            status = msg[1]
+
+            # A failed reply has no data after the status byte
+            if status == STATUS_FAILED:
+                self.statusState.set(f"Command 0x{cmdId - 0x80:02X} failed")
+                continue
+
+            self.statusState.set("Done")
+
+            # [0x85] [Status] [X] [Y] [HEADING]
+            if cmdId == 0x85:
+                self.state.pose = msg[2]
+                changed = True
+
+            # [0x86] [Status]
+            elif cmdId == 0x86:
+                # The scan finished, so ask for the objects to update the map
+                self.cybot.send_command(encode_get_objects())
+                self.statusState.set("Scan done, getting objects...")
+
+            # [0x88] [Status] [Object list]
+            elif cmdId == 0x88:
+                self.state.add_objects(msg[2])
+                changed = True
+
+            # [0x89] [Status] [Distance in cm]
+            elif cmdId == 0x89:
+                self.statusState.set(f"Distance in front: {msg[2]:.1f} cm")
+
+        return changed
+
+
+    # Map
 
     def update_plot(self):
-        angle_degrees = []
-        angle_radians = []
-        s_dists = []
-        ir_dists = []
-        clean_s_dists = []
-        clean_ir_dists = []
-    
-        trig_rads = []
-    
-        obj_degs = []
-        obj_rads = []
-        obj_dists = []
-        
-        rawStart = -1
-        cleanStart = -1
-        trigStart = -1
-        objStart = -1
-        objEnd = -1
-
-        data_stack = self.cybot.getDataStack()
-    
-        for i in reversed(range(len(data_stack))):
-            line = data_stack[i]
-    
-            if line == "** Cleaned data **":
-                cleanStart = i
-    
-            elif line == "**Raw noisy sensor data**":
-                rawStart = i
-                break
-    
-            elif line[:7] == "Object#":
-                objStart = i + 1
-            
-            elif line[:8] == "Smallest":
-                objEnd = i
-    
-    
-        if rawStart == -1 or cleanStart == -1 or objStart == -1 or objEnd == -1:
-            self.root.after(1000, self.update_plot)
-            return
-        
-        for i in range(rawStart + 2, cleanStart):
-            data = data_stack[i].split()
-            angle_degrees.append(float(data[0]))
-            s_dists.append(float(data[1]))
-            ir_dists.append(float(data[2]))
-    
-        # angle_degrees = np.array(angle_degrees)
-        # angle_radians = (np.pi/180) * angle_degrees
-    
-        for i in range(cleanStart + 2, objStart - 2):
-            data = data_stack[i].split()
-            clean_s_dists.append(float(data[1]))
-            clean_ir_dists.append(float(data[2]))
-
-        for i in range(objStart, objEnd):
-            data = data_stack[i].replace('\t', ' ').split()
-            obj_degs.append(float(data[1]))
-            obj_dists.append(float(data[2]))
-            self.obj_sizes.append(float(data[4]))
-            self.obj_x_cords.append(float(data[5]))
-            self.obj_y_cords.append(float(data[6]))
-
-        print(list(data_stack)[objStart:objEnd])
-
-        # self.objectListTxt.set("\n".join(list(data_stack)[objStart-1:objEnd+1]))
-        # self.objectList.tkraise()
-    
-        data_stack.clear()
-    
-    
-        obj_degs = np.array(obj_degs)
-        obj_rads = (np.pi/180) * obj_degs
-    
         self.ax.clear()
 
+        # Border points
+        for border_x, border_y in self.state.borders:
+            self.ax.plot(border_x, border_y, marker='x', color="#C00000", markersize=8, zorder=5)
 
-        # self.ax.scatter(0, 0, color="#3B0590", linewidth=17, label=f'CyBot', zorder=20)
-        cybotX, cybotY, cybotA = self.cybot.getCyBotPos()
-        self.ax.add_patch(Circle((int(cybotX), int(cybotY)), radius=170, color='#3B0590', fill=True, linewidth=2, zorder=20))
-    
-        for i in range(len(self.obj_x_cords)):
-            self.ax.add_patch(Circle((self.obj_x_cords[i], self.obj_y_cords[i]), radius=self.obj_sizes[i]*10, color="#000000", fill=True, zorder=10))
+        # Scanned objects (length is the width in cm, so the radius in mm is length * 10 / 2)
+        for obj in self.state.objects:
+            self.ax.add_patch(Circle((obj.pos.x, obj.pos.y), radius=obj.length * 5, color="#000000", fill=True, zorder=10))
 
+        # Obstacles we only know about from bumping into them
+        for bump in self.state.bump_obstacles:
+            self.ax.add_patch(Circle((bump.x, bump.y), radius=bump.radius, color="#E08000", fill=True, zorder=10))
+
+        # CyBot, with a line showing which way it's facing
+        pose = self.state.pose
+        heading = math.radians(pose.a)
+        nose_x = pose.x + CYBOT_RADIUS_MM * math.cos(heading)
+        nose_y = pose.y + CYBOT_RADIUS_MM * math.sin(heading)
+
+        self.ax.add_patch(Circle((pose.x, pose.y), radius=CYBOT_RADIUS_MM, color='#3B0590', fill=True, linewidth=2, zorder=20))
+        self.ax.plot([pose.x, nose_x], [pose.y, nose_y], color="#FFFFFF", linewidth=2, zorder=21)
+
+        # Keep the map's size and orientation fixed while the CyBot moves
         self.ax.set_aspect('equal')
-
-        self.ax.set_xticks(range(MAP_X_MIN, MAP_X_MAX + 1, MAP_GRID_STEP))
-        self.ax.set_yticks(range(MAP_Y_MIN, MAP_Y_MAX + 1, MAP_GRID_STEP))
-        
-        self.ax.grid(True)
+        self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
+        self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
 
         self.dataPlot.draw()
-        
-        self.root.after(1000, self.update_plot)
 
 
 if __name__ == "__main__":
