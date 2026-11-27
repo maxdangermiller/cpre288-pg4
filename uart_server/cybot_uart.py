@@ -99,7 +99,8 @@ class CybotUART:
 
 if __name__ == "__main__":
 
-    cybot = CybotUART("192.168.1.1", 288)
+    # cybot = CybotUART("192.168.1.1", 288)
+    cybot = CybotUART("127.0.0.1", 2880)
     cybot.connect()
 
     # Letter -> command, so this file can still be tested by hand
