@@ -123,7 +123,7 @@ class FakeCyBot:
 
         # [0x03] [X] [Y] [HEADING]
         elif cmdId == 0x03:
-            self.__move_to(Pos.decode(msg[1:13]), cmdId)
+            self.__move_to(Pos.decode(bytearray(msg[1:13])), cmdId)
 
         # [0x04]
         elif cmdId == 0x04:
