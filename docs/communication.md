@@ -43,7 +43,6 @@ The CyBot sends the update first. The Conductor replies with the listed ID and a
 **Data specs:**
 - Bumper is one byte. Use 0x01 for left, 0x02 for right, and 0x03 for both. 
 - X, Y, and Heading are all 4 bytes each representing a float
-- Object count is one byte representing how many objects should be read by the conductor
 
 The pose is where the CyBot was when it hit the obstacle. Auto Move Update reports the current pose during a move. Python replies with 0x00 to confirm it received the update or 0x01 if it could not process it. Since Python picks each destination, the update reports progress and the next move comes from a new command. Auto Scan Update can arrive without a request whenever the CyBot has new scan results.
 
