@@ -115,6 +115,11 @@ class CyBotComms:
                 objs.append(ObjectInfo.decode(cmd[start: start + 44]))
    
             return cmdId, c, objs
+        
+        
+        # [0x13] [Border X] [Border Y]
+        if cmdId == 0x13:
+            return struct.unpack('<Bff', cmd)
             
 
         return 0,
