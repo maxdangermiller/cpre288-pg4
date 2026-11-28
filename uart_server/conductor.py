@@ -1,4 +1,5 @@
 # Designed with https://visualtkinter.com - paste this file into File > Import there to edit it visually
+from collections.abc import Callable
 import math
 import tkinter as tk
 from matplotlib.patches import Circle
@@ -83,32 +84,40 @@ class ConductorUI:
         self.update_plot()
         self.dataPlot.get_tk_widget().place(x=330, y=130, width=650, height=550)
 
+        # Forward button / key binding
         self.forwardBtn = tk.Button(root, text="▲", command=self.on_forwardBtn)
         self.forwardBtn.place(x=140, y=180, width=60, height=60)
-        root.bind("w", self.on_forwardBtn)
+        self.bind_key("w", self.on_forwardBtn)
 
+        # Left button / key binding
         self.leftBtn = tk.Button(root, text="◀", command=self.on_leftBtn)
         self.leftBtn.place(x=60, y=260, width=60, height=60)
-        root.bind("a", self.on_leftBtn)
+        self.bind_key("a", self.on_leftBtn)
 
-        self.rightBtn = tk.Button(root, text="▶", command=self.on_rightBtn)
-        self.rightBtn.place(x=220, y=260, width=60, height=60)
-        root.bind("d", self.on_rightBtn)
-
+        # Backward button / key binding
         self.backBtn = tk.Button(root, text="▼", command=self.on_backBtn)
         self.backBtn.place(x=140, y=340, width=60, height=60)
-        root.bind("s", self.on_backBtn)
+        self.bind_key("s", self.on_backBtn)
+        
+        # Right button / key binding
+        self.rightBtn = tk.Button(root, text="▶", command=self.on_rightBtn)
+        self.rightBtn.place(x=220, y=260, width=60, height=60)
+        self.bind_key("d", self.on_rightBtn)
 
+        # Map button / key binding
         self.mapBtn = tk.Button(root, text="Map", command=self.on_mapBtn)
         self.mapBtn.place(x=35, y=430, width=110, height=40)
-        root.bind("m", self.on_mapBtn)
+        self.bind_key("m", self.on_mapBtn)
 
+        # Get position button
         self.posBtn = tk.Button(root, text="Pos", command=self.on_posBtn)
         self.posBtn.place(x=140, y=260, width=60, height=60)
 
+        # Return home button
         self.homeBtn = tk.Button(root, text="Return Home", command=self.on_homeBtn)
         self.homeBtn.place(x=195, y=430, width=110, height=40)
 
+        # Move to object button
         self.objMoveBtn = tk.Button(root, text="Move To Object", command=self.on_objMoveBtn)
         self.objMoveBtn.place(x=115, y=490, width=110, height=40)
 
@@ -301,6 +310,19 @@ class ConductorUI:
         self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
 
         self.dataPlot.draw()
+
+
+    # Helpers
+    
+    def bind_key(self, key:str, handler:Callable) -> None:
+        # Key presses in a text field are typing, not driving
+        def on_key(event):
+            if isinstance(self.root.focus_get(), (tk.Entry, tk.Spinbox)):
+                return
+
+            handler()
+
+        self.root.bind(key, on_key)
 
 
 if __name__ == "__main__":
