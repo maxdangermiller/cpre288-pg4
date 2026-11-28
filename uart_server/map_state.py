@@ -38,6 +38,7 @@ class MapState:
     objects: list[ObjectInfo] = field(default_factory=list)
     bump_obstacles: list[BumpObstacle] = field(default_factory=list)
     borders: list[tuple[float, float]] = field(default_factory=list)
+    destination: Pos | None = None
 
 
     def add_objects(self, new_objects:list[ObjectInfo]) -> None:
