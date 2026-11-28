@@ -33,30 +33,19 @@ TICK_MS = 100
 
 class ConductorUI:
     def __init__(self, root):
-        # Configure UI Root
-        self.root = root
-        root.title("Main")
-        root.geometry("1000x700")
-        root.update_idletasks()
-        root.geometry(
-            f"+{(root.winfo_screenwidth() - 1000) // 2}"
-            f"+{(root.winfo_screenheight() - 700) // 2}"
-        )
+        # Setup root config
+        self.__setup_ui()
 
         self.state = MapState()
 
         self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
 
-        self.title = tk.Label(root, text="SE8 Extended Mission", font=("Helvetica", 14, "bold"))
-        self.title.place(x=300, y=10, width=400, height=30)
-
-        self.modeBtn = tk.Button(root, text="Toggle Mode", command=self.toggleMode)
-        self.modeBtn.place(x=85, y=630, width=170, height=30)
-
+        # Create a variable text for the mode label
         self.modeState = tk.StringVar()
         self.modeState.set("Current Mode: MANUAL")
 
+        # Mode label
         self.modeText = tk.Label(root, textvariable=self.modeState)
         self.modeText.place(x=90, y=600, width=160, height=30)
 
@@ -64,6 +53,7 @@ class ConductorUI:
         self.statusState = tk.StringVar()
         self.statusState.set("Connected")
 
+        # Create status label
         self.statusText = tk.Label(root, textvariable=self.statusState, wraplength=270)
         self.statusText.place(x=35, y=545, width=270, height=40)
 
@@ -84,6 +74,33 @@ class ConductorUI:
         self.update_plot()
         self.dataPlot.get_tk_widget().place(x=330, y=130, width=650, height=550)
 
+        # Call the button setup helper
+        self.__setup_btns()
+
+        self.root.after(TICK_MS, self.on_tick)
+
+    # Init helpers
+    
+    def __setup_ui(self):
+        # Configure UI Root
+        self.root = root
+        root.title("Main")
+        root.geometry("1000x700")
+        root.update_idletasks()
+        root.geometry(
+            f"+{(root.winfo_screenwidth() - 1000) // 2}"
+            f"+{(root.winfo_screenheight() - 700) // 2}"
+        )
+        
+        # Set the title
+        self.title = tk.Label(root, text="The Conductor", font=("Helvetica", 14, "bold"))
+        self.title.place(x=300, y=10, width=400, height=30)
+
+    def __setup_btns(self):
+        # Mode button
+        self.modeBtn = tk.Button(root, text="Toggle Mode", command=self.toggleMode)
+        self.modeBtn.place(x=85, y=630, width=170, height=30)
+        
         # Forward button / key binding
         self.forwardBtn = tk.Button(root, text="▲", command=self.on_forwardBtn)
         self.forwardBtn.place(x=140, y=180, width=60, height=60)
@@ -120,9 +137,6 @@ class ConductorUI:
         # Move to object button
         self.objMoveBtn = tk.Button(root, text="Move To Object", command=self.on_objMoveBtn)
         self.objMoveBtn.place(x=115, y=490, width=110, height=40)
-
-        self.root.after(TICK_MS, self.on_tick)
-
 
     # Buttons
 
