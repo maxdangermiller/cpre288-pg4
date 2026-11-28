@@ -4,6 +4,7 @@ import math
 import tkinter as tk
 from matplotlib.patches import Circle
 from matplotlib.figure import Figure
+from matplotlib.backend_bases import MouseEvent
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from cybot_uart import CybotUART
 from comm_types import Pos
@@ -35,43 +36,24 @@ class ConductorUI:
     def __init__(self, root):
         # Setup root config
         self.__setup_ui()
+        
+        
 
         self.state = MapState()
 
         self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
 
-        # Create a variable text for the mode label
-        self.modeState = tk.StringVar()
-        self.modeState.set("Current Mode: MANUAL")
-
-        # Mode label
-        self.modeText = tk.Label(root, textvariable=self.modeState)
-        self.modeText.place(x=90, y=600, width=160, height=30)
-
-        # Shows what the CyBot last did, or why a button didn't do anything
-        self.statusState = tk.StringVar()
-        self.statusState.set("Connected")
-
-        # Create status label
-        self.statusText = tk.Label(root, textvariable=self.statusState, wraplength=270)
-        self.statusText.place(x=35, y=545, width=270, height=40)
-
-        # How far one forward/backward press moves the CyBot
-        self.stepLabel = tk.Label(root, text="Step (mm):")
-        self.stepLabel.place(x=60, y=130, width=80, height=30)
-
-        self.stepState = tk.StringVar()
-        self.stepState.set(str(DEFAULT_MOVE_MM))
-
-        self.stepField = tk.Spinbox(root, from_=MIN_MOVE_MM, to=MAX_MOVE_MM, increment=10, textvariable=self.stepState)
-        self.stepField.place(x=145, y=130, width=135, height=30)
-
+        self.__setup_fields()
+        
         # Configure plot
         self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=root)
         self.ax = self.dataPlot.figure.add_subplot(111)
+        
+        self.dataPlot.mpl_connect("button_press_event", self.on_mapClick)
+        
 
-        self.update_plot()
+        self.__update_plot()
         self.dataPlot.get_tk_widget().place(x=330, y=130, width=650, height=550)
 
         # Call the button setup helper
@@ -141,6 +123,34 @@ class ConductorUI:
         self.objMoveBtn = tk.Button(root, text="Move To Object", command=self.on_objMoveBtn)
         self.objMoveBtn.place(x=115, y=490, width=110, height=40)
 
+    def __setup_fields(self):
+        # Create a variable text for the mode label
+        self.modeState = tk.StringVar()
+        self.modeState.set("Current Mode: MANUAL")
+
+        # Mode label
+        self.modeText = tk.Label(root, textvariable=self.modeState)
+        self.modeText.place(x=90, y=600, width=160, height=30)
+
+        # Shows what the CyBot last did, or why a button didn't do anything
+        self.statusState = tk.StringVar()
+        self.statusState.set("Connected")
+
+        # Create status label
+        self.statusText = tk.Label(root, textvariable=self.statusState, wraplength=270)
+        self.statusText.place(x=35, y=545, width=270, height=40)
+
+        # How far one forward/backward press moves the CyBot
+        self.stepLabel = tk.Label(root, text="Step (mm):")
+        self.stepLabel.place(x=60, y=130, width=80, height=30)
+
+        self.stepState = tk.StringVar()
+        self.stepState.set(str(DEFAULT_MOVE_MM))
+
+        self.stepField = tk.Spinbox(root, from_=MIN_MOVE_MM, to=MAX_MOVE_MM, increment=10, textvariable=self.stepState)
+        self.stepField.place(x=145, y=130, width=135, height=30)
+        
+
     # Buttons
 
     def on_forwardBtn(self, *args):
@@ -178,6 +188,20 @@ class ConductorUI:
         # TODO: Needs target detection and pathfinding
         self.statusState.set("Move To Object isn't implemented yet")
 
+    def on_mapClick(self, event:MouseEvent) -> None:
+        # Only left clicks inside the map count
+        if event.inaxes != self.ax or event.button != 1:
+            print(event.inaxes != self.ax, event.button != 1)
+            return
+        
+        # Even though this shouldn't be possible, it makes pylance happy, so it's here
+        if event.xdata is None or event.ydata is None:
+            return
+        
+        # x=data and y-data are already in map units (mm)
+        self.go_to(event.xdata, event.ydata)
+
+    
     def toggleMode(self):
         # The mode only lives in the Conductor, so nothing is sent to the CyBot
         self.state.auto_mode = not self.state.auto_mode
@@ -187,17 +211,19 @@ class ConductorUI:
         else:
             self.modeState.set("Current Mode: MANUAL")
 
-    def send_manual(self, cmd:bytes):
+    def send_manual(self, cmd:bytes) -> bool:
         # The manual controls only work in manual mode
         if self.state.auto_mode:
             self.statusState.set("Switch to MANUAL to use the controls")
-            return
+            return False
 
         if not self.cybot.send_command(cmd):
             self.statusState.set("Busy, waiting on the last command")
-            return
+            return False
 
         self.statusState.set("Waiting for the CyBot...")
+        
+        return True
 
     def get_step_mm(self) -> int | None:
         # Read the step size field, or say why it can't be used
@@ -213,6 +239,15 @@ class ConductorUI:
 
         return step_mm
 
+    def go_to(self, x:float, y:float, heading:float|None = None):
+        # if there isn't a specified heading, then just use the current heading
+        if heading is None:
+            heading = self.state.pose.a
+            
+        target = Pos(x, y, heading % 360)
+        
+        if (self.send_manual(CyBotComms.encode_move_to(target))):
+            self.state.pose = target
 
     # Messages from the CyBot
 
@@ -222,7 +257,7 @@ class ConductorUI:
 
         # Only redraw when something on the map changed
         if updates_changed or replies_changed:
-            self.update_plot()
+            self.__update_plot()
 
         self.root.after(TICK_MS, self.on_tick)
 
@@ -297,7 +332,7 @@ class ConductorUI:
 
     # Map
 
-    def update_plot(self):
+    def __update_plot(self):
         self.ax.clear()
 
         # Border points
