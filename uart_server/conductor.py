@@ -76,6 +76,9 @@ class ConductorUI:
 
         # Call the button setup helper
         self.__setup_btns()
+        
+        # Bind all clicks to the handler
+        self.root.bind_all("<Button-1>", self.handle_click)
 
         self.root.after(TICK_MS, self.on_tick)
 
@@ -337,6 +340,12 @@ class ConductorUI:
             handler()
 
         self.root.bind(key, on_key)
+        
+    def handle_click(self, event:tk.Event):
+        # Only shift focus away if the clicked widget is NOT an Entry or Spinbox
+        # This makes sure that when you click out of a text field, the field gets unfocused
+        if not isinstance(event.widget, (tk.Entry, tk.Spinbox)):
+            root.focus_set()
 
 
 if __name__ == "__main__":
