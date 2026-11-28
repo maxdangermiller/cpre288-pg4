@@ -34,6 +34,9 @@ TICK_MS = 100
 
 class ConductorUI:
     def __init__(self, root):
+        # Keep the root so the setup helpers and handlers can use it
+        self.root = root
+
         # Setup root config
         self.__setup_ui()
         
@@ -45,9 +48,10 @@ class ConductorUI:
         self.cybot.connect()
 
         self.__setup_fields()
-        
+        self.__setup_go_to_fields()
+
         # Configure plot
-        self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=root)
+        self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=self.root)
         self.ax = self.dataPlot.figure.add_subplot(111)
         
         self.dataPlot.mpl_connect("button_press_event", self.on_mapClick)
@@ -68,59 +72,58 @@ class ConductorUI:
     
     def __setup_ui(self):
         # Configure UI Root
-        self.root = root
-        root.title("Main")
-        root.geometry("1000x700")
-        root.update_idletasks()
-        root.geometry(
-            f"+{(root.winfo_screenwidth() - 1000) // 2}"
-            f"+{(root.winfo_screenheight() - 700) // 2}"
+        self.root.title("Main")
+        self.root.geometry("1000x700")
+        self.root.update_idletasks()
+        self.root.geometry(
+            f"+{(self.root.winfo_screenwidth() - 1000) // 2}"
+            f"+{(self.root.winfo_screenheight() - 700) // 2}"
         )
-        
+
         # Set the title
-        self.title = tk.Label(root, text="The Conductor", font=("Helvetica", 14, "bold"))
+        self.title = tk.Label(self.root,text="The Conductor", font=("Helvetica", 14, "bold"))
         self.title.place(x=300, y=10, width=400, height=30)
 
     def __setup_btns(self):
         # Mode button
-        self.modeBtn = tk.Button(root, text="Toggle Mode", command=self.toggleMode)
+        self.modeBtn = tk.Button(self.root, text="Toggle Mode", command=self.toggleMode)
         self.modeBtn.place(x=85, y=630, width=170, height=30)
         
         # Forward button / key binding
-        self.forwardBtn = tk.Button(root, text="▲", command=self.on_forwardBtn)
+        self.forwardBtn = tk.Button(self.root, text="▲", command=self.on_forwardBtn)
         self.forwardBtn.place(x=140, y=180, width=60, height=60)
         self.bind_key("w", self.on_forwardBtn)
 
         # Left button / key binding
-        self.leftBtn = tk.Button(root, text="◀", command=self.on_leftBtn)
+        self.leftBtn = tk.Button(self.root, text="◀", command=self.on_leftBtn)
         self.leftBtn.place(x=60, y=260, width=60, height=60)
         self.bind_key("a", self.on_leftBtn)
 
         # Backward button / key binding
-        self.backBtn = tk.Button(root, text="▼", command=self.on_backBtn)
+        self.backBtn = tk.Button(self.root, text="▼", command=self.on_backBtn)
         self.backBtn.place(x=140, y=340, width=60, height=60)
         self.bind_key("s", self.on_backBtn)
         
         # Right button / key binding
-        self.rightBtn = tk.Button(root, text="▶", command=self.on_rightBtn)
+        self.rightBtn = tk.Button(self.root, text="▶", command=self.on_rightBtn)
         self.rightBtn.place(x=220, y=260, width=60, height=60)
         self.bind_key("d", self.on_rightBtn)
 
         # Map button / key binding
-        self.mapBtn = tk.Button(root, text="Map", command=self.on_mapBtn)
+        self.mapBtn = tk.Button(self.root, text="Map", command=self.on_mapBtn)
         self.mapBtn.place(x=35, y=430, width=110, height=40)
         self.bind_key("m", self.on_mapBtn)
 
         # Get position button
-        self.posBtn = tk.Button(root, text="Pos", command=self.on_posBtn)
+        self.posBtn = tk.Button(self.root, text="Pos", command=self.on_posBtn)
         self.posBtn.place(x=140, y=260, width=60, height=60)
 
         # Return home button
-        self.homeBtn = tk.Button(root, text="Return Home", command=self.on_homeBtn)
+        self.homeBtn = tk.Button(self.root, text="Return Home", command=self.on_homeBtn)
         self.homeBtn.place(x=195, y=430, width=110, height=40)
 
         # Move to object button
-        self.objMoveBtn = tk.Button(root, text="Move To Object", command=self.on_objMoveBtn)
+        self.objMoveBtn = tk.Button(self.root, text="Move To Object", command=self.on_objMoveBtn)
         self.objMoveBtn.place(x=115, y=490, width=110, height=40)
 
     def __setup_fields(self):
@@ -129,7 +132,7 @@ class ConductorUI:
         self.modeState.set("Current Mode: MANUAL")
 
         # Mode label
-        self.modeText = tk.Label(root, textvariable=self.modeState)
+        self.modeText = tk.Label(self.root, textvariable=self.modeState)
         self.modeText.place(x=90, y=600, width=160, height=30)
 
         # Shows what the CyBot last did, or why a button didn't do anything
@@ -137,19 +140,54 @@ class ConductorUI:
         self.statusState.set("Connected")
 
         # Create status label
-        self.statusText = tk.Label(root, textvariable=self.statusState, wraplength=270)
+        self.statusText = tk.Label(self.root, textvariable=self.statusState, wraplength=270)
         self.statusText.place(x=35, y=545, width=270, height=40)
 
         # How far one forward/backward press moves the CyBot
-        self.stepLabel = tk.Label(root, text="Step (mm):")
+        self.stepLabel = tk.Label(self.root, text="Step (mm):")
         self.stepLabel.place(x=60, y=130, width=80, height=30)
 
         self.stepState = tk.StringVar()
         self.stepState.set(str(DEFAULT_MOVE_MM))
 
-        self.stepField = tk.Spinbox(root, from_=MIN_MOVE_MM, to=MAX_MOVE_MM, increment=10, textvariable=self.stepState)
+        self.stepField = tk.Spinbox(self.root, from_=MIN_MOVE_MM, to=MAX_MOVE_MM, increment=10, textvariable=self.stepState)
         self.stepField.place(x=145, y=130, width=135, height=30)
-        
+
+    def __setup_go_to_fields(self):
+        # X field
+        self.xLabel = tk.Label(self.root, text="X (mm):")
+        self.xLabel.place(x=330, y=80, width=60, height=30)
+
+        self.xState = tk.StringVar()
+        self.xField = tk.Entry(self.root, textvariable=self.xState)
+        self.xField.place(x=390, y=80, width=80, height=30)
+        self.xField.bind("<Return>", self.on_goBtn)
+
+        # Y field
+        self.yLabel = tk.Label(self.root, text="Y (mm):")
+        self.yLabel.place(x=480, y=80, width=60, height=30)
+
+        self.yState = tk.StringVar()
+        self.yField = tk.Entry(self.root, textvariable=self.yState)
+        self.yField.place(x=540, y=80, width=80, height=30)
+        self.yField.bind("<Return>", self.on_goBtn)
+
+        # Heading field (optional)
+        self.headingLabel = tk.Label(self.root, text="Heading (°):")
+        self.headingLabel.place(x=630, y=80, width=90, height=30)
+
+        self.headingState = tk.StringVar()
+        self.headingField = tk.Entry(self.root, textvariable=self.headingState)
+        self.headingField.place(x=720, y=80, width=80, height=30)
+        self.headingField.bind("<Return>", self.on_goBtn)
+
+        # Go button
+        self.goBtn = tk.Button(self.root, text="Go", command=self.on_goBtn)
+        self.goBtn.place(x=810, y=80, width=80, height=30)
+
+        self.headingHint = tk.Label(self.root, text="Leave heading blank to keep the current heading", fg="#808080")
+        self.headingHint.place(x=630, y=110, width=350, height=20)
+
 
     # Buttons
 
@@ -182,7 +220,9 @@ class ConductorUI:
 
     def on_homeBtn(self):
         # TODO: Python should plan the route home and only send 0x04 for the final leg (needs pathfinding)
-        self.send_manual(CyBotComms.encode_return_home())
+        if self.send_manual(CyBotComms.encode_return_home()):
+            self.state.destination = Pos(0, 0, 0)
+            self.__update_plot()
 
     def on_objMoveBtn(self):
         # TODO: Needs target detection and pathfinding
@@ -191,7 +231,6 @@ class ConductorUI:
     def on_mapClick(self, event:MouseEvent) -> None:
         # Only left clicks inside the map count
         if event.inaxes != self.ax or event.button != 1:
-            print(event.inaxes != self.ax, event.button != 1)
             return
         
         # Even though this shouldn't be possible, it makes pylance happy, so it's here
@@ -200,6 +239,29 @@ class ConductorUI:
         
         # x=data and y-data are already in map units (mm)
         self.go_to(event.xdata, event.ydata)
+
+    def on_goBtn(self, *args):
+        x = self.read_number(self.xState, "X")
+        if x is None:
+            return
+
+        y = self.read_number(self.yState, "Y")
+        if y is None:
+            return
+
+        # Don't send the CyBot somewhere off the map
+        if not (MAP_X_MIN <= x <= MAP_X_MAX and MAP_Y_MIN <= y <= MAP_Y_MAX):
+            self.statusState.set("That point is off the map")
+            return
+
+        # A blank heading means keep the current heading
+        heading = None
+        if self.headingState.get().strip() != "":
+            heading = self.read_number(self.headingState, "Heading")
+            if heading is None:
+                return
+
+        self.go_to(x, y, heading)
 
     
     def toggleMode(self):
@@ -239,15 +301,27 @@ class ConductorUI:
 
         return step_mm
 
+    def read_number(self, text_var:tk.StringVar, name:str) -> float | None:
+        # Read a number from a text field, or say why it can't be used
+        try:
+            return float(text_var.get())
+        except ValueError:
+            self.statusState.set(f"{name} must be a number")
+            return None
+
     def go_to(self, x:float, y:float, heading:float|None = None):
         # if there isn't a specified heading, then just use the current heading
         if heading is None:
             heading = self.state.pose.a
             
-        target = Pos(x, y, heading % 360)
-        
-        if (self.send_manual(CyBotComms.encode_move_to(target))):
-            self.state.pose = target
+        # Keep headings between 0 and 360, like the CyBot reports them
+        destination = Pos(x, y, heading % 360)
+
+        # TODO: Once pathfinding exists, plan a route here and send each leg as its own Move To
+        # The pose isn't changed here, it comes from the CyBot's updates as it moves
+        if self.send_manual(CyBotComms.encode_move_to(destination)):
+            self.state.destination = destination
+            self.__update_plot()
 
     # Messages from the CyBot
 
@@ -299,6 +373,11 @@ class ConductorUI:
             msg = self.cybot.replies.get()
             cmdId = msg[0]
             status = msg[1]
+
+            # Move To or Return Home finished (or failed), so there's no destination to show anymore
+            if cmdId == 0x83 or cmdId == 0x84:
+                self.state.destination = None
+                changed = True
 
             # A failed reply has no data after the status byte
             if status == STATUS_FAILED:
@@ -356,6 +435,12 @@ class ConductorUI:
         self.ax.add_patch(Circle((pose.x, pose.y), radius=CYBOT_RADIUS_MM, color='#3B0590', fill=True, linewidth=2, zorder=20))
         self.ax.plot([pose.x, nose_x], [pose.y, nose_y], color="#FFFFFF", linewidth=2, zorder=21)
 
+        # Where a Move To is headed, and the straight line it will take
+        if self.state.destination is not None:
+            dest = self.state.destination
+            self.ax.plot([pose.x, dest.x], [pose.y, dest.y], linestyle='--', color="#3B0590", linewidth=1, zorder=15)
+            self.ax.plot(dest.x, dest.y, marker='*', color="#3B0590", markersize=12, zorder=15)
+
         # Keep the map's size and orientation fixed while the CyBot moves
         self.ax.set_aspect('equal')
         self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
@@ -380,7 +465,7 @@ class ConductorUI:
         # Only shift focus away if the clicked widget is NOT an Entry or Spinbox
         # This makes sure that when you click out of a text field, the field gets unfocused
         if not isinstance(event.widget, (tk.Entry, tk.Spinbox)):
-            root.focus_set()
+            self.root.focus_set()
 
 
 if __name__ == "__main__":
