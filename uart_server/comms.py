@@ -174,46 +174,55 @@ class CyBotComms:
         return self.decode(self.next())
 
 
-# Conductor -> CyBot commands
+    # Conductor -> CyBot commands
 
-def encode_move_relative(distance_mm:int) -> bytes:
-    # [0x01] [Distance in mm] (signed short)
-    return struct.pack('<Bh', 0x01, distance_mm)
+    @classmethod
+    def encode_move_relative(cls, distance_mm:int) -> bytes:
+        # [0x01] [Distance in mm] (signed short)
+        return struct.pack('<Bh', 0x01, distance_mm)
 
-def encode_turn_relative(degrees:int) -> bytes:
-    # [0x02] [Turn in degrees] (signed short)
-    return struct.pack('<Bh', 0x02, degrees)
+    @classmethod
+    def encode_turn_relative(cls, degrees:int) -> bytes:
+        # [0x02] [Turn in degrees] (signed short)
+        return struct.pack('<Bh', 0x02, degrees)
 
-def encode_move_to(pos:Pos) -> bytes:
-    # [0x03] [X] [Y] [HEADING]
-    return bytes([0x03]) + pos.encode()
+    @classmethod
+    def encode_move_to(cls, pos:Pos) -> bytes:
+        # [0x03] [X] [Y] [HEADING]
+        return bytes([0x03]) + pos.encode()
 
-def encode_return_home() -> bytes:
-    # [0x04]
-    return bytes([0x04])
+    @classmethod
+    def encode_return_home(cls) -> bytes:
+        # [0x04]
+        return bytes([0x04])
 
-def encode_get_position() -> bytes:
-    # [0x05]
-    return bytes([0x05])
+    @classmethod
+    def encode_get_position(cls) -> bytes:
+        # [0x05]
+        return bytes([0x05])
 
-def encode_scan() -> bytes:
-    # [0x06]
-    return bytes([0x06])
+    @classmethod
+    def encode_scan(cls) -> bytes:
+        # [0x06]
+        return bytes([0x06])
 
-def encode_get_objects() -> bytes:
-    # [0x08]
-    return bytes([0x08])
+    @classmethod
+    def encode_get_objects(cls) -> bytes:
+        # [0x08]
+        return bytes([0x08])
 
-def encode_get_distance() -> bytes:
-    # [0x09]
-    return bytes([0x09])
+    @classmethod
+    def encode_get_distance(cls) -> bytes:
+        # [0x09]
+        return bytes([0x09])
 
 
-# Conductor -> CyBot update acknowledgements
+    # Conductor -> CyBot update acknowledgements
 
-def encode_ack(updateId:int, status:int = STATUS_SUCCESS) -> bytes:
-    # [0x90 - 0x93] [Status], the ack ID is the update ID + 0x80
-    return bytes([updateId + 0x80, status])
+    @classmethod
+    def encode_ack(cls, updateId:int, status:int = STATUS_SUCCESS) -> bytes:
+        # [0x90 - 0x93] [Status], the ack ID is the update ID + 0x80
+        return bytes([updateId + 0x80, status])
 
 
 
@@ -260,12 +269,12 @@ if __name__ == "__main__":
     print(ObjectInfo(1, 90, 22, 20, 10, Pos(10, 20, 0), Pos(20, 30, 40)).encode().hex(' ').upper())
 
     # Encoders (move forward 20mm should be 01 14 00)
-    print(f"Move Relative:  {encode_move_relative(20).hex(' ').upper()}")
-    print(f"Turn Relative:  {encode_turn_relative(-45).hex(' ').upper()}")
-    print(f"Move To:        {encode_move_to(Pos(100, 200, 90)).hex(' ').upper()}")
-    print(f"Return Home:    {encode_return_home().hex(' ').upper()}")
-    print(f"Get Position:   {encode_get_position().hex(' ').upper()}")
-    print(f"Scan:           {encode_scan().hex(' ').upper()}")
-    print(f"Get Objects:    {encode_get_objects().hex(' ').upper()}")
-    print(f"Get Distance:   {encode_get_distance().hex(' ').upper()}")
-    print(f"Ack 0x12:       {encode_ack(0x12).hex(' ').upper()}")
+    print(f"Move Relative:  {CyBotComms.encode_move_relative(20).hex(' ').upper()}")
+    print(f"Turn Relative:  {CyBotComms.encode_turn_relative(-45).hex(' ').upper()}")
+    print(f"Move To:        {CyBotComms.encode_move_to(Pos(100, 200, 90)).hex(' ').upper()}")
+    print(f"Return Home:    {CyBotComms.encode_return_home().hex(' ').upper()}")
+    print(f"Get Position:   {CyBotComms.encode_get_position().hex(' ').upper()}")
+    print(f"Scan:           {CyBotComms.encode_scan().hex(' ').upper()}")
+    print(f"Get Objects:    {CyBotComms.encode_get_objects().hex(' ').upper()}")
+    print(f"Get Distance:   {CyBotComms.encode_get_distance().hex(' ').upper()}")
+    print(f"Ack 0x12:       {CyBotComms.encode_ack(0x12).hex(' ').upper()}")

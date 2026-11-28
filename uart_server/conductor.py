@@ -6,15 +6,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from cybot_uart import CybotUART
 from comm_types import Pos
-from comms import (
-    STATUS_FAILED,
-    encode_move_relative,
-    encode_turn_relative,
-    encode_return_home,
-    encode_get_position,
-    encode_scan,
-    encode_get_objects
-)
+from comms import CyBotComms, STATUS_FAILED
 from map_state import MapState, CYBOT_RADIUS_MM
 
 # CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
@@ -130,31 +122,31 @@ class ConductorUI:
         if step_mm is None:
             return
 
-        self.send_manual(encode_move_relative(step_mm))
+        self.send_manual(CyBotComms.encode_move_relative(step_mm))
 
     def on_leftBtn(self, *args):
         # Counterclockwise is positive, so left is a positive turn
-        self.send_manual(encode_turn_relative(MANUAL_TURN_DEG))
+        self.send_manual(CyBotComms.encode_turn_relative(MANUAL_TURN_DEG))
 
     def on_rightBtn(self, *args):
-        self.send_manual(encode_turn_relative(-MANUAL_TURN_DEG))
+        self.send_manual(CyBotComms.encode_turn_relative(-MANUAL_TURN_DEG))
 
     def on_backBtn(self, *args):
         step_mm = self.get_step_mm()
         if step_mm is None:
             return
 
-        self.send_manual(encode_move_relative(-step_mm))
+        self.send_manual(CyBotComms.encode_move_relative(-step_mm))
 
     def on_mapBtn(self, *args):
-        self.send_manual(encode_scan())
+        self.send_manual(CyBotComms.encode_scan())
 
     def on_posBtn(self):
-        self.send_manual(encode_get_position())
+        self.send_manual(CyBotComms.encode_get_position())
 
     def on_homeBtn(self):
         # TODO: Python should plan the route home and only send 0x04 for the final leg (needs pathfinding)
-        self.send_manual(encode_return_home())
+        self.send_manual(CyBotComms.encode_return_home())
 
     def on_objMoveBtn(self):
         # TODO: Needs target detection and pathfinding
@@ -262,7 +254,7 @@ class ConductorUI:
             # [0x86] [Status]
             elif cmdId == 0x86:
                 # The scan finished, so ask for the objects to update the map
-                self.cybot.send_command(encode_get_objects())
+                self.cybot.send_command(CyBotComms.encode_get_objects())
                 self.statusState.set("Scan done, getting objects...")
 
             # [0x88] [Status] [Object list]
