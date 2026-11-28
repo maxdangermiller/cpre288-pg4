@@ -1,17 +1,7 @@
 import socket
 import threading
 import queue
-from comms import (
-    CyBotComms,
-    encode_ack,
-    encode_move_relative,
-    encode_turn_relative,
-    encode_return_home,
-    encode_get_position,
-    encode_scan,
-    encode_get_objects,
-    encode_get_distance
-)
+from comms import CyBotComms
 
 
 class CybotUART:
@@ -57,7 +47,7 @@ class CybotUART:
         # Updates (0x10 - 0x13): hand to the conductor, then acknowledge right away
         if 0x10 <= cmdId <= 0x13:
             self.updates.put(msg)
-            self.__send_bytes(encode_ack(cmdId))
+            self.__send_bytes(CyBotComms.encode_ack(cmdId))
             return
 
         # Replies (0x81 - 0x89): the command in flight has finished
@@ -105,15 +95,15 @@ if __name__ == "__main__":
 
     # Letter -> command, so this file can still be tested by hand
     test_cmds = {
-        'w': encode_move_relative(20),
-        's': encode_move_relative(-20),
-        'a': encode_turn_relative(45),		# Left (counterclockwise is positive)
-        'd': encode_turn_relative(-45),		# Right
-        'm': encode_scan(),
-        'o': encode_get_objects(),
-        'q': encode_get_position(),
-        'r': encode_return_home(),
-        'f': encode_get_distance()
+        'w': CyBotComms.encode_move_relative(20),
+        's': CyBotComms.encode_move_relative(-20),
+        'a': CyBotComms.encode_turn_relative(45),		# Left (counterclockwise is positive)
+        'd': CyBotComms.encode_turn_relative(-45),		# Right
+        'm': CyBotComms.encode_scan(),
+        'o': CyBotComms.encode_get_objects(),
+        'q': CyBotComms.encode_get_position(),
+        'r': CyBotComms.encode_return_home(),
+        'f': CyBotComms.encode_get_distance()
     }
 
     print("Ready. Type a letter and press Enter (press Enter alone to see new messages).")
