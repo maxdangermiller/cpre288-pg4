@@ -26,9 +26,13 @@ MAP_X_MAX = 4200
 MAP_Y_MIN = -4200
 MAP_Y_MAX = 4200
 
-# How far one manual button press moves or turns the CyBot
-MANUAL_MOVE_MM = 20
+# How far one manual button press moves (default, can be changed in the UI) or turns the CyBot
+DEFAULT_MOVE_MM = 20
 MANUAL_TURN_DEG = 45
+
+# Limits for the step size field (moves are sent as a signed short, so they must stay under 32767)
+MIN_MOVE_MM = 1
+MAX_MOVE_MM = 4000
 
 # How often to check for new messages from the CyBot
 TICK_MS = 100
@@ -69,6 +73,16 @@ class ConductorUI:
 
         self.statusText = tk.Label(root, textvariable=self.statusState, wraplength=270)
         self.statusText.place(x=35, y=545, width=270, height=40)
+
+        # How far one forward/backward press moves the CyBot
+        self.stepLabel = tk.Label(root, text="Step (mm):")
+        self.stepLabel.place(x=60, y=130, width=80, height=30)
+
+        self.stepState = tk.StringVar()
+        self.stepState.set(str(DEFAULT_MOVE_MM))
+
+        self.stepField = tk.Spinbox(root, from_=MIN_MOVE_MM, to=MAX_MOVE_MM, increment=10, textvariable=self.stepState)
+        self.stepField.place(x=145, y=130, width=135, height=30)
 
         # Configure plot
         self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=root)
@@ -112,7 +126,11 @@ class ConductorUI:
     # Buttons
 
     def on_forwardBtn(self, *args):
-        self.send_manual(encode_move_relative(MANUAL_MOVE_MM))
+        step_mm = self.get_step_mm()
+        if step_mm is None:
+            return
+
+        self.send_manual(encode_move_relative(step_mm))
 
     def on_leftBtn(self, *args):
         # Counterclockwise is positive, so left is a positive turn
@@ -122,7 +140,11 @@ class ConductorUI:
         self.send_manual(encode_turn_relative(-MANUAL_TURN_DEG))
 
     def on_backBtn(self, *args):
-        self.send_manual(encode_move_relative(-MANUAL_MOVE_MM))
+        step_mm = self.get_step_mm()
+        if step_mm is None:
+            return
+
+        self.send_manual(encode_move_relative(-step_mm))
 
     def on_mapBtn(self, *args):
         self.send_manual(encode_scan())
@@ -158,6 +180,20 @@ class ConductorUI:
             return
 
         self.statusState.set("Waiting for the CyBot...")
+
+    def get_step_mm(self) -> int | None:
+        # Read the step size field, or say why it can't be used
+        try:
+            step_mm = int(self.stepState.get())
+        except ValueError:
+            self.statusState.set("Step size must be a whole number of mm")
+            return None
+
+        if not MIN_MOVE_MM <= step_mm <= MAX_MOVE_MM:
+            self.statusState.set(f"Step size must be between {MIN_MOVE_MM} and {MAX_MOVE_MM} mm")
+            return None
+
+        return step_mm
 
 
     # Messages from the CyBot
