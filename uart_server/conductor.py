@@ -24,6 +24,9 @@ MAP_Y_MAX = 4200
 DEFAULT_MOVE_MM = 20
 MANUAL_TURN_DEG = 45
 
+# Limit for the rotation slider (degrees each way, counterclockwise is positive)
+MAX_TURN_DEG = 180
+
 # Limits for the step size field (moves are sent as a signed short, so they must stay under 32767)
 MIN_MOVE_MM = 1
 MAX_MOVE_MM = 4000
@@ -49,6 +52,7 @@ class ConductorUI:
 
         self.__setup_fields()
         self.__setup_go_to_fields()
+        self.__setup_turn_slider()
 
         # Configure plot
         self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=self.root)
@@ -188,6 +192,25 @@ class ConductorUI:
         self.headingHint = tk.Label(self.root, text="Leave heading blank to keep the current heading", fg="#808080")
         self.headingHint.place(x=630, y=110, width=350, height=20)
 
+    def __setup_turn_slider(self):
+        # Slider to turn the CyBot by an exact amount, dragging left turns left
+        self.turnLeftLabel = tk.Label(self.root, text="L")
+        self.turnLeftLabel.place(x=35, y=74, width=20, height=30)
+
+        self.turnState = tk.IntVar()
+        self.turnState.set(0)
+
+        # from_ is the left end, so the positive (counterclockwise, left) turns are on the left side
+        self.turnSlider = tk.Scale(self.root, from_=MAX_TURN_DEG, to=-MAX_TURN_DEG, orient=tk.HORIZONTAL, variable=self.turnState)
+        self.turnSlider.place(x=55, y=60, width=170, height=50)
+
+        self.turnRightLabel = tk.Label(self.root, text="R")
+        self.turnRightLabel.place(x=225, y=74, width=20, height=30)
+
+        # Turn button
+        self.turnBtn = tk.Button(self.root, text="Turn", command=self.on_turnBtn)
+        self.turnBtn.place(x=250, y=75, width=60, height=30)
+
 
     # Buttons
 
@@ -211,6 +234,19 @@ class ConductorUI:
             return
 
         self.send_manual(CyBotComms.encode_move_relative(-step_mm))
+
+    def on_turnBtn(self):
+        degrees = self.turnState.get()
+
+        # A 0° turn wouldn't do anything
+        if degrees == 0:
+            self.statusState.set("Move the slider to pick a turn")
+            return
+
+        # Counterclockwise is positive, so the slider's value can be sent as-is
+        if self.send_manual(CyBotComms.encode_turn_relative(degrees)):
+            # Go back to 0 so pressing Turn again doesn't turn again by accident
+            self.turnState.set(0)
 
     def on_mapBtn(self, *args):
         self.send_manual(CyBotComms.encode_scan())
@@ -328,9 +364,10 @@ class ConductorUI:
     def on_tick(self):
         updates_changed = self.handle_updates()
         replies_changed = self.handle_replies()
+        timeout_changed = self.handle_timeout()
 
         # Only redraw when something on the map changed
-        if updates_changed or replies_changed:
+        if updates_changed or replies_changed or timeout_changed:
             self.__update_plot()
 
         self.root.after(TICK_MS, self.on_tick)
@@ -365,6 +402,17 @@ class ConductorUI:
                 self.state.add_border(border_x, border_y)
 
         return changed
+
+    def handle_timeout(self) -> bool:
+        # Only does anything if the CyBot never answered the last command
+        if not self.cybot.check_timeout():
+            return False
+
+        self.statusState.set("No reply from the CyBot, you can send commands again")
+
+        # A Move To that never finished shouldn't keep showing its destination
+        self.state.destination = None
+        return True
 
     def handle_replies(self) -> bool:
         changed = False
