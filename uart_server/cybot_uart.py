@@ -1,7 +1,20 @@
 import socket
 import threading
 import queue
+import time
 from comms import CyBotComms
+
+# How long to wait for each command's reply before giving up (seconds)
+REPLY_TIMEOUTS_S = {
+    0x01:	30,		# Move Relative
+    0x02:	15,		# Turn Relative
+    0x03:	60,		# Move To
+    0x04:	60,		# Return Home
+    0x05:	5,		# Get Position
+    0x06:	30,		# Map (Scan)
+    0x08:	5,		# Get Objects
+    0x09:	5		# Get Distance in Front
+}
 
 
 class CybotUART:
@@ -19,6 +32,10 @@ class CybotUART:
 
         self.cybot_socket = None
         self.busy = False
+
+        # The reply we're waiting for, and when to stop waiting for it
+        self.expected_reply: int | None = None
+        self.reply_deadline: float = 0.0
 
         # Both the UI thread and the listener thread send, so only let one send at a time
         self.send_lock = threading.Lock()
@@ -50,8 +67,12 @@ class CybotUART:
             self.__send_bytes(CyBotComms.encode_ack(cmdId))
             return
 
-        # Replies (0x81 - 0x89): the command in flight has finished
-        self.busy = False
+        # Replies (0x81 - 0x89): only the reply to the command in flight frees it up
+        # A late reply to a command that already timed out is still passed on, but doesn't free up the next command
+        if cmdId == self.expected_reply:
+            self.busy = False
+            self.expected_reply = None
+
         self.replies.put(msg)
 
     def send_command(self, cmd:bytes) -> bool:
@@ -60,7 +81,26 @@ class CybotUART:
             return False
 
         self.busy = True
+
+        # The reply ID is the command ID + 0x80
+        self.expected_reply = cmd[0] + 0x80
+        self.reply_deadline = time.monotonic() + REPLY_TIMEOUTS_S[cmd[0]]
+
         self.__send_bytes(cmd)
+        return True
+
+    def check_timeout(self) -> bool:
+        # Nothing in flight, so nothing can time out
+        if not self.busy:
+            return False
+
+        # Still within the time the command is allowed to take
+        if time.monotonic() < self.reply_deadline:
+            return False
+
+        # Give up on the reply so new commands can be sent
+        self.busy = False
+        self.expected_reply = None
         return True
 
     def __send_bytes(self, data:bytes):
