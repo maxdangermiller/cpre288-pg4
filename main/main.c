@@ -13,6 +13,9 @@
 #include "lcd.h"
 
 
+// set false to run the final project
+static const bool run_cliff_test = true;
+
 static oi_t *cyBot;
 
 static int running;
@@ -28,6 +31,19 @@ static void handle_commands();
 int main(void) {
     timer_init();
     lcd_init();
+
+    if (run_cliff_test) {
+        oi_t sensors = {0};
+
+        lcd_printf("Cliff test\nStarting...");
+        oi_init(&sensors);
+        oi_setWheels(0, 0);
+
+        while (1) {
+            oi_update(&sensors);
+            cliff_print_lcd(&sensors);
+        }
+    }
 
     lcd_printf("FINAL PROJECT\nPG4\n\nINITIALIZING...");
 
