@@ -11,8 +11,8 @@ from comm_types import Pos
 from comms import CyBotComms, STATUS_FAILED
 from map_state import MapState, CYBOT_RADIUS_MM
 
-# CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
-CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
+CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
+# CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
 
 # The testing area is 417cm x 202cm, and the CyBot can start anywhere in it facing any direction
 MAP_X_MIN = -4200
