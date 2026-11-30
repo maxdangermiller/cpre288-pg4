@@ -15,14 +15,21 @@
 #define STOP_BITS 1
 #define PARITY 0
 
-volatile char uart_data;
+#define MAX_MSGS 10			// Maximum message count
+
 volatile char uart_flag;
 
 static volatile unsigned char raw_cmd[13]; 				// Array to build a full command byte-by-byte (Largest defined command is 13 bytes)
 static volatile unsigned short raw_cmd_index = 0;		// Current index building command
 static volatile unsigned short expected_bytes = 0;		// Stores how many bytes we're expecting based on the request type (0 if we're not reading a command)
 
+static UART_Msg_t message;
+
+
+static int read_cmd_frame(char* c);
+static char receive(void);
 static void uart_interrupt_handler();
+static void uart_decode();
 
 
 /**
@@ -110,12 +117,16 @@ void uart_sendResp(char cmd, char status) {
 unsigned char uart_getCMD() {
 	if (!uart_flag) { return 0; }
 
+	uart_decode();
+
 	int i;
 	
 	for (i = 0; i < expected_bytes; i++) {
         printf("%02X", raw_cmd[i]);
     }
     printf("\n");
+
+	printf("Decoded msg: CMD: %02X, Data: %4.2f, %4.2f, %4.2f\n", message.cmd, message.val1, message.val2, message.val3);
 }
 
 
@@ -138,36 +149,37 @@ void uart_sendStr(const char *data) {
  * 
  * @param c first byte of command
  */
-static void read_cmd_frame(char* c) {
+static int read_cmd_frame(char* c) {
 	switch (*c) {
-		case 0x01:
+		case UART_CMD_MV_REL:
 			expected_bytes = 3;
 			break;
-		case 0x02:
+		case UART_CMD_TN_REL:
 			expected_bytes = 3;
 			break;
-		case 0x03:
+		case UART_CMD_MV_TO:
 			expected_bytes = 13;
 			break;
-		case 0x04:
+		case UART_CMD_HOME:
 			expected_bytes = 1;
 			break;
-		case 0x05:
+		case UART_CMD_POS:
 			expected_bytes = 1;
 			break;
-		case 0x06:
+		case UART_CMD_MAP:
 			expected_bytes = 1;
 			break;
-		case 0x08:
+		case UART_CMD_OBJS:
 			expected_bytes = 1;
 			break;
-		case 0x09:
+		case UART_CMD_DIST:
 			expected_bytes = 1;
 			break;
 		default:
 			expected_bytes = 0;
-			break;
+			return 0;
 	}
+	return 1;
 }
 
 
@@ -192,8 +204,10 @@ static char receive(void) {
 
 	byte = (char)(UART1_DR_R & 0xFF);
 
-	if (raw_cmd_index == 0) {
-		read_cmd_frame(&byte);
+	// If we should be reciving a command, then read in the frame
+	// If it's not a valid command id, then return 0
+	if (raw_cmd_index == 0 && !read_cmd_frame(&byte)) {
+		return 0;
 	}
 
 	raw_cmd[raw_cmd_index] = byte;
@@ -225,4 +239,75 @@ static void uart_interrupt_handler() {
 	// Clear the interrup   
 	UART1_ICR_R &= ~0b10000;
 
+}
+
+
+static float bytes_to_float(char* arr, int index) {
+	float result;
+	printf("Building float from %02X%02X%02X%02X\n", arr[index], arr[index+1], arr[index+2], arr[index+3]);
+	memcpy(&result, arr[index], sizeof(result));
+	return result;
+}
+
+
+static void uart_decode() {
+	// Should not try to decode if there are no new messages
+	// Should not try to decode if the incoming message is incomplete
+	if (!uart_flag) 	return;
+
+	UART_Msg_t new_msg;
+	new_msg.cmd = raw_cmd[0];
+
+	switch (raw_cmd[0]) {
+		case UART_CMD_MV_REL:
+			new_msg.val1 = ((unsigned short)raw_cmd[1] << 8) | raw_cmd[2];
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_TN_REL:
+			new_msg.val1 = ((unsigned short)raw_cmd[1] << 8) | raw_cmd[2];
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_MV_TO:
+			new_msg.val1 = bytes_to_float(raw_cmd, 1);
+			new_msg.val2 = bytes_to_float(raw_cmd, 5);
+			new_msg.val3 = bytes_to_float(raw_cmd, 9);
+			break;
+		case UART_CMD_HOME:
+			expected_bytes = 1;
+			new_msg.val1 = 0;
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_POS:
+			expected_bytes = 1;
+			new_msg.val1 = 0;
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_MAP:
+			expected_bytes = 1;
+			new_msg.val1 = 0;
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_OBJS:
+			expected_bytes = 1;
+			new_msg.val1 = 0;
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_DIST:
+			expected_bytes = 1;
+			new_msg.val1 = 0;
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		default:
+			break;
+	}
+
+	message = new_msg;
+	uart_flag = 0;
 }

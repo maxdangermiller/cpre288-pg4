@@ -12,7 +12,7 @@
 #include <stdio.h>
 
 
-typedef enum UART_Cmd: char {
+enum UART_Cmd_Values {
 	UART_CMD_MV_REL = 0x01,		// Move relitive
 	UART_CMD_TN_REL = 0x02,		// Turn relitive
 	UART_CMD_MV_TO = 0x03,		// Move to position
@@ -26,7 +26,9 @@ typedef enum UART_Cmd: char {
 	UART_CMD_MV_UD = 0x11,		// Auto move update
 	UART_CMD_SN_UP = 0x12,		// Auto scan update
 	UART_CMD_BD = 0x13			// Border Detected
-} UART_Cmd_t;
+};
+
+typedef unsigned char UART_Cmd_t;
 
 
 typedef struct UART_Msg {
@@ -41,7 +43,7 @@ typedef struct UART_Msg {
 void uart_init(void);
 
 int uart_char_avl();
-unsigned char uart_get_msg();
+unsigned char uart_getCMD();
 
 void uart_sendChar(char data);
 
