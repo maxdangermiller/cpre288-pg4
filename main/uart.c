@@ -104,6 +104,7 @@ void uart_sendChar(char data) {
 
 
 void uart_sendResp(char cmd, char status) {
+	printf("Sending Response: %02X %02X\n", cmd, status);
 	uart_sendChar(cmd);
 	uart_sendChar(status);
 }
@@ -194,6 +195,9 @@ static int read_cmd_frame(char* c) {
 static char receive(void) {
 	static char byte;
 
+	// If we already have a pending command, ignore this one
+	if (uart_flag) return;
+
 	// If there's an error, don't attempt to recieve
 	if (UART1_DR_R & 0b111100000000) {
 		// Reset state
@@ -207,6 +211,7 @@ static char receive(void) {
 	// If we should be reciving a command, then read in the frame
 	// If it's not a valid command id, then return 0
 	if (raw_cmd_index == 0 && !read_cmd_frame(&byte)) {
+		printf("Command was invalide %02X\n", byte);
 		return 0;
 	}
 
@@ -214,7 +219,7 @@ static char receive(void) {
 
 	raw_cmd_index++;
 
-	if (raw_cmd_index == expected_bytes) {
+	if (raw_cmd_index >= expected_bytes) {
 		uart_flag = 1;
 		raw_cmd_index = 0;
 	}
@@ -242,21 +247,48 @@ static void uart_interrupt_handler() {
 }
 
 
+/**
+ * @brief Convert bytes in array from Conductor to a float
+ * 
+ * @param arr of bytes (chars)
+ * @param index of the start of the float
+ * @return float 
+ */
 static float bytes_to_float(char* arr, int index) {
+	int i;
+	
+	// The frames come in reverse, so we need to flip them back
+	uint32_t temp = ((uint32_t)arr[index+3] << 24) |
+                    ((uint32_t)arr[index+2] << 16) |
+                    ((uint32_t)arr[index+1] << 8)  |
+                    ((uint32_t)arr[index]);
+	printf("Building float from %02X%02X%02X%02X\n", arr[index+3], arr[index+2], arr[index+1], arr[index]);
+	printf("Building float from %08X\n", temp);
+
 	float result;
-	printf("Building float from %02X%02X%02X%02X\n", arr[index], arr[index+1], arr[index+2], arr[index+3]);
-	memcpy(&result, arr[index], sizeof(result));
+	memcpy(&result, &temp, sizeof(result));
+
+	printf("Got float: %f\n", result);
+
 	return result;
 }
 
 
+/**
+ * @brief Decode command and store it in the static message variable
+ */
 static void uart_decode() {
 	// Should not try to decode if there are no new messages
 	// Should not try to decode if the incoming message is incomplete
-	if (!uart_flag) 	return;
+	if (!uart_flag) 	{
+		printf("No new messages to decode!\n");
+		return;
+	}
 
 	UART_Msg_t new_msg;
 	new_msg.cmd = raw_cmd[0];
+
+	printf("Decoding command: %02X\n", raw_cmd[0]);
 
 	switch (raw_cmd[0]) {
 		case UART_CMD_MV_REL:
@@ -308,6 +340,7 @@ static void uart_decode() {
 			break;
 	}
 
+	uart_sendResp(0x80 | (new_msg.cmd & 0xF), 0x00);
 	message = new_msg;
 	uart_flag = 0;
 }
