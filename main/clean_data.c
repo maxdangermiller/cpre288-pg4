@@ -1,5 +1,9 @@
 #include "clean_data.h"
 
+static float normalize_distance(float distance, float range);
+static void remove_isolated_readings(SensorData_t samples[], int count);
+static void flatten_sections(SensorData_t samples[], int count, int use_ir);
+
 void clean_data(SensorData_t samples[], int count)
 {
     int i;
