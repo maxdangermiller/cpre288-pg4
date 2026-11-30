@@ -10,7 +10,7 @@
 #include "Timer.h"
 #include <inc/tm4c123gh6pm.h>
 #include <stdio.h>
-
+#include "movement.h"
 
 enum UART_Cmd_Values {
 	UART_CMD_MV_REL = 0x01,		// Move relitive
@@ -44,6 +44,9 @@ void uart_init(void);
 
 int uart_update();
 UART_Msg_t uart_read();
+
+void uart_sendResp(char cmd, char status);
+void uart_sendPos(Pos_t pos);
 
 void uart_sendChar(char data);
 

@@ -8,6 +8,7 @@
 #include "driverlib/interrupt.h"
 #include <stdint.h>
 #include <stdbool.h>
+#include "movement.h"
 
 #define BAUD_RATE 115200
 #define CLOCK_RATE 16000000
@@ -29,8 +30,12 @@ static UART_Msg_t message;
 static int read_cmd_frame(char* c);
 static char receive(void);
 static void uart_interrupt_handler();
-static void uart_decode();
 
+static float bytes_to_float(char* arr, int index);
+static void float_to_bytes(float f, char* arr, int index);
+static signed short bytes_to_short(char* arr, int index);
+
+static void uart_decode();
 
 /**
  * @brief Initilises UART functionality
@@ -107,6 +112,34 @@ void uart_sendResp(char cmd, char status) {
 	printf("Sending Response: %02X %02X\n", cmd, status);
 	uart_sendChar(cmd);
 	uart_sendChar(status);
+}
+
+
+void uart_sendPos(Pos_t pos) {	
+	char arr[14];
+
+	// Write the command and status bytes
+	arr[0] = 0x85;
+	arr[1] = 0x00;
+
+	float_to_bytes(pos.x, arr, 2);
+	float_to_bytes(pos.y, arr, 6);
+	float_to_bytes(pos.a, arr, 10);
+	
+	printf("%02X ", arr[0]);
+	printf("%02X ", arr[1]);
+	printf("%08X ", arr[2]);
+	printf("%08X ", arr[6]);
+	printf("%08X ", arr[10]);
+	printf("\n");
+
+	int i;
+
+	for (i = 0; i < 14; i++) {
+		uart_sendChar(arr[i]);
+	}
+
+	printf("\n");
 }
 
 
@@ -255,8 +288,6 @@ static void uart_interrupt_handler() {
  * @return float 
  */
 static float bytes_to_float(char* arr, int index) {
-	int i;
-	
 	// The frames come in reverse, so we need to flip them back
 	uint32_t temp = ((uint32_t)arr[index+3] << 24) |
                     ((uint32_t)arr[index+2] << 16) |
@@ -270,6 +301,26 @@ static float bytes_to_float(char* arr, int index) {
 	// printf("Got float: %f\n", result);
 
 	return result;
+}
+
+/**
+ * @brief Convert float to a byte array to send to the conductor
+ * 
+ * @param float of the start of the float
+ * @param arr array to write to
+ * @param index start position to write to
+ */
+static void float_to_bytes(float f, char* arr, int index) {
+	char temp[sizeof(float)];
+
+	memcpy(&temp, &f, sizeof(float));
+
+	arr[index+3] = temp[0];
+	arr[index+2] = temp[1];
+	arr[index+1] = temp[2];
+	arr[index+0] = temp[3];
+
+	printf("from float: %f -> bytes: %2X%2X%2X%2X\n", f, temp[0], temp[1], temp[2], temp[3]);
 }
 
 
@@ -345,8 +396,6 @@ static void uart_decode() {
 	}
 
 	// printf("Decoded message to (%6.2f, %6.2f, %6.2f)\n", new_msg.val1, new_msg.val2, new_msg.val3);
-
-	uart_sendResp(0x80 | (new_msg.cmd & 0xF), 0x00);
 
 	message.cmd = new_msg.cmd;
 	message.val1 = new_msg.val1;
