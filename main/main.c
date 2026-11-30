@@ -14,13 +14,13 @@ int main(void) {
 
     timer_init();
     lcd_init();
-    lcd_printf("Cliff test\nStarting...");
+    lcd_printf("Cliff test\nWaiting for base");
 
     oi_init(&sensors);
     oi_setWheels(0, 0);
 
     while (1) {
-        oi_update(&sensors);
         cliff_print_lcd(&sensors);
+        oi_update(&sensors);
     }
 }
