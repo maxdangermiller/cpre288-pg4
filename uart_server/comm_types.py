@@ -17,7 +17,7 @@ class Pos:			    # 12 bytes
         if len(data) != Pos.size():
             raise ValueError
         
-        x, y, a = struct.unpack('<fff', data)
+        x, y, a = struct.unpack('>fff', data)
         
         return cls(x=x, y=y, a=a)
  
@@ -61,7 +61,7 @@ class ObjectInfo:		# 44 bytes
         if len(data) != ObjectInfo.size():
             raise ValueError
         
-        num, mp, s_dist, ir_dist, length = struct.unpack('<iffff', data[0:20])
+        num, mp, s_dist, ir_dist, length = struct.unpack('>iffff', data[0:20])
         
         pos = Pos.decode(data[20:32])
         scan_pos = Pos.decode(data[32:44])

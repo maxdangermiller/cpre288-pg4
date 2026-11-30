@@ -46,11 +46,8 @@ int main(void) {
             cmd = uart_read();
 
             lcd_printf("CMD: %02X\nV1: %6.2f\nV2: %6.2f\nV3: %6.2f\n", cmd.cmd, cmd.val1, cmd.val2, cmd.val3);
+            handle_commands();
         }
-        else {
-            cmd.cmd = 0x00;
-        }
-        handle_commands();
     }
 
     free(cyBot);
@@ -65,19 +62,14 @@ static void handle_commands() {
         // Map
         case UART_CMD_MAP:
             // scan_start(SCAN_ONCE);
-            // scan_block();
-            scan_arround();
-            uart_sendResp(0x80 | cmd.cmd, 0x00);
+            scan_block();
+            // scan_arround();
+            uart_sendResp(0x86, 0x00);
             break;
 
         // Move Relitive
         case UART_CMD_MV_REL:
-            if (cmd.val1 > 0) {
-                move_forward(cmd.val1);
-            }
-            else {
-                move_backward(cmd.val1);
-            }
+            move_forward(cmd.val1);
             uart_sendResp(0x80 | cmd.cmd, 0x00);
             break;
 
@@ -103,6 +95,12 @@ static void handle_commands() {
         // Return to start position
         case UART_CMD_HOME:
             move_set_target(0, 0, 0);
+            uart_sendResp(0x80 | cmd.cmd, 0x00);
+            break;
+        
+        // Return to start position
+        case UART_CMD_OBJS:
+            scan_uart_send();
             break;
 
         default:

@@ -28,9 +28,9 @@ static int read_cmd_frame(char* c);
 static char receive(void);
 static void uart_interrupt_handler();
 
-static float bytes_to_float(char* arr, int index);
+static float bytes_to_float(const volatile unsigned char* arr, int index);
 static void float_to_bytes(float f, char* arr, int index);
-static signed short bytes_to_short(char* arr, int index);
+static signed short bytes_to_short(const volatile unsigned char* arr, int index);
 static void int_to_bytes(int i, char* arr, int index);
 
 static void uart_decode();
@@ -146,16 +146,20 @@ void uart_sendPos(Pos_t pos) {
 
 
 void uart_sendObjs(ObjectInfo_t objs[], int len) {
-	uart_sendChar(0x88);	// Send Get Object response code
-	uart_sendChar(0x00);	// Send success status
+	uart_sendChar(0x88);	    // Send Get Object response code
+	uart_sendChar(0x00);	    // Send success status
+
+	// Send object length
+	uart_sendChar((len >> 8) & 0xFF);
+	uart_sendChar(len & 0xFF);
 	
-	char arr[48];
+	char arr[44];
 	int i, j;
 
 	for (i = 0; i < len; i++) {
 		encode_object(objs[i], arr, 0);
 
-		for (j = 0; j < 48; j++) {
+		for (j = 0; j < 44; j++) {
 			uart_sendChar(arr[j]);
 		}
 	}
@@ -306,7 +310,7 @@ static void uart_interrupt_handler() {
  * @param index of the start of the float
  * @return float 
  */
-static float bytes_to_float(char* arr, int index) {
+static float bytes_to_float(const volatile unsigned char* arr, int index) {
 	// The frames come in reverse, so we need to flip them back
 	uint32_t temp = ((uint32_t)arr[index+3] << 24) |
                     ((uint32_t)arr[index+2] << 16) |
@@ -343,7 +347,7 @@ static void float_to_bytes(float f, char* arr, int index) {
 }
 
 
-static signed short bytes_to_short(char* arr, int index) {
+static signed short bytes_to_short(const volatile unsigned char* arr, int index) {
 
 	signed short s = ((signed short)arr[index] << 8) | arr[index + 1];
 
@@ -455,12 +459,12 @@ static void encode_object(ObjectInfo_t obj, char arr[], int index) {
 	int_to_bytes	(obj.num, 			arr, index);
 	float_to_bytes	(obj.mp, 			arr, index+4);
 	float_to_bytes	(obj.s_dist, 		arr, index+8);
-	float_to_bytes	(obj.ir_dist, 		arr, index+16);
-	float_to_bytes	(obj.len, 			arr, index+20);
-	float_to_bytes	(obj.pos.x, 		arr, index+24);
-	float_to_bytes	(obj.pos.y, 		arr, index+28);
-	float_to_bytes	(obj.pos.a, 		arr, index+32);
-	float_to_bytes	(obj.scan_pos.x, 	arr, index+36);
-	float_to_bytes	(obj.scan_pos.y, 	arr, index+40);
-	float_to_bytes	(obj.scan_pos.a, 	arr, index+44);
+	float_to_bytes	(obj.ir_dist, 		arr, index+12);
+	float_to_bytes	(obj.len, 			arr, index+16);
+	float_to_bytes	(obj.pos.x, 		arr, index+20);
+	float_to_bytes	(obj.pos.y, 		arr, index+24);
+	float_to_bytes	(obj.pos.a, 		arr, index+28);
+	float_to_bytes	(obj.scan_pos.x, 	arr, index+32);
+	float_to_bytes	(obj.scan_pos.y, 	arr, index+36);
+	float_to_bytes	(obj.scan_pos.a, 	arr, index+40);
 }

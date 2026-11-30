@@ -83,7 +83,7 @@ static int has_collided();
 static void start_avoid();
 
 
-#pragma region Base_User_Functions
+// #pragma region Base_User_Functions
 
 /**
  * Initialize Movement
@@ -201,10 +201,10 @@ void move_block() {
 	}
 }
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Internal_Movement_Helpers
+// #pragma region Internal_Movement_Helpers
 /**
  * Straight line distance (mm) to the target
  */
@@ -453,10 +453,10 @@ static void halt() {
 	move_state = MS_STOP;
 }
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Avoid
+// #pragma region Avoid
 
 
 /**
@@ -471,8 +471,8 @@ static int handle_avoid() {
 		return 0;
 	};
 	
-	sprintf(str, "Handle Avoid - Avoid phase %d\r\n", avoid_phase);
-	uart_sendStr(str);
+	// sprintf(str, "Handle Avoid - Avoid phase %d\r\n", avoid_phase);
+	// uart_sendStr(str);
 	switch (avoid_phase) {
 		case AP_BACK:
 			move_backward(100);
@@ -596,10 +596,10 @@ static void start_avoid() {
 }
 
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region User_CTRL_Functions
+// #pragma region User_CTRL_Functions
 /**
  * Set Target Position and Angle
  * @param x
@@ -745,10 +745,10 @@ STATE move_get_state() {
 }
 
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Trig_Conversions
+// #pragma region Trig_Conversions
 
 /**
  * Current angle in radians
@@ -785,4 +785,4 @@ static double norm_ang(double angle) {
     return angle;
 }
 
-#pragma endregion
+// #pragma endregion

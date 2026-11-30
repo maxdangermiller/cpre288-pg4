@@ -29,6 +29,7 @@ class CyBotComms:
 
 
     def load_msg(self, data:bytes) -> None:
+        print(data.hex())
 
         for byte in data:
 

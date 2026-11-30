@@ -73,11 +73,6 @@ int scan_update() {
 		}
 		cur_index = 0;
 
-		// scan_uart_send();
-		clean_data(sensor_data, SCAN_STEPS);
-		scan_find_objs();
-		uart_sendObjs(objects, obj_count);
-
 	}
 
 	// We made it through, so we successfully read the sensor interval
@@ -139,9 +134,10 @@ void scan_ahead(double *dist_ahead, int use_IR) {
  * @brief Send data that the server expects after a complete scan
  */
 void scan_uart_send() {
+	/*
 	uart_sendStr("**Raw noisy sensor data**\r\n");
     send_d_table();
-
+	
 	clean_data(sensor_data, SCAN_STEPS);
     
     // Send Cleaned Sensor Data
@@ -157,6 +153,12 @@ void scan_uart_send() {
     int smallest_index = scan_get_smallest();
     sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
     uart_sendStr(str);
+	*/
+
+	clean_data(sensor_data, SCAN_STEPS);
+	scan_find_objs();
+	lcd_printf("OBJECTS: %d", obj_count);
+	uart_sendObjs(objects, obj_count);
 }
 
 
@@ -241,7 +243,7 @@ static void send_d_table() {
 
 	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
 
-	uart_sendStr(str);
+	// uart_sendStr(str);
 
 	for(i = 0; i < SCAN_STEPS; i++) {
 		// Print Data Line
@@ -262,8 +264,8 @@ static void send_o_table() {
 	int i;
 	ObjectInfo_t object;
 
-	sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
-	uart_sendStr(str);
+	// sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
+	// uart_sendStr(str);
 
 	for(i = 0; i < obj_count; i++) {
 		object = objects[i];
@@ -275,7 +277,7 @@ static void send_o_table() {
 			object.len, 
 			object.pos.x, object.pos.y
 		);
-		uart_sendStr(str);
+		// uart_sendStr(str);
 	}
 }
 

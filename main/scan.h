@@ -10,7 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
-#include "uart.h"
 #include "movement.h"
 
 #define SCAN_RESOLUTION 2
