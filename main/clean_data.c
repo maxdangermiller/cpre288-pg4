@@ -1,23 +1,5 @@
 #include "clean_data.h"
 
-void clean_data(SensorData_t samples[], int count)
-{
-    int i;
-
-    if (samples == NULL || count <= 0) {
-        return;
-    }
-
-    for (i = 0; i < count; ++i) {
-        samples[i].s_dist = normalize_distance(samples[i].s_dist, PING_RANGE);
-        samples[i].ir_dist = normalize_distance(samples[i].ir_dist, IR_RANGE);
-    }
-
-    remove_isolated_readings(samples, count);
-    flatten_sections(samples, count, 0);
-    flatten_sections(samples, count, 1);
-}
-
 static float normalize_distance(float distance, float range)
 {
     // Valid returns inside the front offset are zero cm from the CyBot
@@ -25,49 +7,6 @@ static float normalize_distance(float distance, float range)
         return range;
     }
     return distance < 0.0f ? 0.0f : distance;
-}
-
-static int isolated_jump(float before, float current, float after)
-{
-    if (fabsf(before - after) > JUMP_THRESHOLD) {
-        return 0;
-    }
-
-    if (current - before > JUMP_THRESHOLD &&
-        current - after > JUMP_THRESHOLD) {
-        return 1;
-    }
-    if (before - current > JUMP_THRESHOLD &&
-        after - current > JUMP_THRESHOLD) {
-        return -1;
-    }
-    return 0;
-}
-
-static void remove_isolated_readings(SensorData_t samples[], int count)
-{
-    SensorData_t before = samples[0];
-    int i;
-
-    for (i = 1; i < count - 1; ++i) {
-        SensorData_t current = samples[i];
-        SensorData_t after = samples[i + 1];
-        int ping_jump = isolated_jump(before.s_dist, current.s_dist,
-                                      after.s_dist);
-        int ir_jump = isolated_jump(before.ir_dist, current.ir_dist,
-                                    after.ir_dist);
-
-        // Keep a narrow dip supported by both sensors, fill isolated holes within an object even when both sensors missed the return
-        if (ping_jump && (ping_jump > 0 || ir_jump != ping_jump)) {
-            samples[i].s_dist = (before.s_dist + after.s_dist) * 0.5f;
-        }
-        if (ir_jump && (ir_jump > 0 || ping_jump != ir_jump)) {
-            samples[i].ir_dist = (before.ir_dist + after.ir_dist) * 0.5f;
-        }
-
-        // Compare original readings so a repair cannot affect the next one
-        before = current;
-    }
 }
 
 static void flatten_sections(SensorData_t samples[], int count, int use_ir)
@@ -103,3 +42,59 @@ static void flatten_sections(SensorData_t samples[], int count, int use_ir)
     }
 }
 
+static void filter_ir(SensorData_t samples[], int count)
+{
+    float before;
+    int i;
+
+    // Repair isolated IR spikes using the original neighbors.
+    before = samples[0].ir_dist;
+    for (i = 1; i < count - 1; ++i) {
+        float current = samples[i].ir_dist;
+        float after = samples[i + 1].ir_dist;
+
+        if (before > -CYBOT_FRONT_TO_SENSOR &&
+            current > -CYBOT_FRONT_TO_SENSOR && after > -CYBOT_FRONT_TO_SENSOR &&
+            fabsf(before - after) < 5.0f &&
+            fabsf(current - before) >= 5.0f &&
+            fabsf(current - after) >= 5.0f) {
+            samples[i].ir_dist = (before + after) / 2.0f;
+        }
+        before = current;
+    }
+
+    // Smooth gentle variations using the despiked neighbors.
+    before = samples[0].ir_dist;
+    for (i = 1; i < count - 1; ++i) {
+        float current = samples[i].ir_dist;
+        float after = samples[i + 1].ir_dist;
+
+        if (before > -CYBOT_FRONT_TO_SENSOR &&
+            current > -CYBOT_FRONT_TO_SENSOR && after > -CYBOT_FRONT_TO_SENSOR &&
+            fabsf(before - current) < 8.0f &&
+            fabsf(current - after) < 8.0f) {
+            samples[i].ir_dist = (before + 2.0f * current + after) / 4.0f;
+        }
+        before = current;
+    }
+}
+
+void clean_data(SensorData_t samples[], int count)
+{
+    int i;
+
+    if (samples == NULL || count <= 0) {
+        return;
+    }
+
+    // Apply the Lab 8 filter before replacing invalid IR readings with the range limit.
+    filter_ir(samples, count);
+    for (i = 0; i < count; ++i) {
+        samples[i].s_dist = normalize_distance(samples[i].s_dist, PING_RANGE);
+        samples[i].ir_dist = normalize_distance(samples[i].ir_dist, IR_RANGE);
+    }
+
+    // The existing object detector finds edges between constant-distance sections.
+    flatten_sections(samples, count, 0);
+    flatten_sections(samples, count, 1);
+}
