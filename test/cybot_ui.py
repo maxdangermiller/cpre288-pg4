@@ -43,10 +43,15 @@ class Application:
 
 		# Configure plot
 		self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=root)
-		self.ax = self.dataPlot.figure.add_subplot(111)
+		self.ax = self.dataPlot.figure.add_subplot(111, projection="polar")
 
-		self.ax.set_xticks(range(-3000, 3001, 1000))
-		self.ax.set_yticks(range(-3000, 3001, 1000))
+		self.ax.set_rticks(range(0, 220, 20))
+		self.ax.set_rmax(200)
+		self.ax.set_rlabel_position(-22.5)
+		self.ax.set_thetamax(180)
+
+		self.ax.set_xticks(np.arange(0,np.pi+.1,np.pi/4))
+		self.ax.xaxis.set_label_coords(0.5, 0.15)
 		
 		self.ax.grid(True)
 		# self.ax.set_title("", size=14, y=1.0, pad=-24) 
@@ -168,15 +173,16 @@ class Application:
 		if rawStart == -1 or cleanStart == -1 or objStart == -1 or objEnd == -1:
 			self.root.after(1000, self.update_plot)
 			return
+
 		
 		for i in range(rawStart + 2, cleanStart):
 			data = data_stack[i].split()
 			angle_degrees.append(float(data[0]))
 			s_dists.append(float(data[1]))
 			ir_dists.append(float(data[2]))
-	
-		# angle_degrees = np.array(angle_degrees)
-		# angle_radians = (np.pi/180) * angle_degrees
+
+		angle_degrees = np.array(angle_degrees)
+		angle_radians = (np.pi/180) * angle_degrees
 	
 		for i in range(cleanStart + 2, objStart - 2):
 			data = data_stack[i].split()
@@ -210,27 +216,33 @@ class Application:
 		# self.cs_plt.set_data(angle_radians, clean_s_dists)
 		# self.cir_plt.set_data(angle_radians, clean_ir_dists)
 
-		# self.ax.plot(angle_radians, s_dists, color='#0000FF', linewidth=1.0, label='Sound Distance', zorder=1)
-		# self.ax.plot(angle_radians, ir_dists, color='#FF0000', linewidth=1.0, label='IR Distance', zorder=2)
+		self.ax.plot(angle_radians, s_dists, color='#0000FF', linewidth=1.0, label='Sound Distance', zorder=1)
+		self.ax.plot(angle_radians, ir_dists, color='#FF0000', linewidth=1.0, label='IR Distance', zorder=2)
 	
-		# self.ax.plot(angle_radians, clean_s_dists, color='#00FF00', linewidth=3.0, label='Cleaned Sound Distance', zorder=3)
-		# self.ax.plot(angle_radians, clean_ir_dists, color="#00A29A", linewidth=3.0, label='Cleaned IR Distance', zorder=4)
+		self.ax.plot(angle_radians, clean_s_dists, color='#00FF00', linewidth=3.0, label='Cleaned Sound Distance', zorder=3)
+		self.ax.plot(angle_radians, clean_ir_dists, color="#00A29A", linewidth=3.0, label='Cleaned IR Distance', zorder=4)
 
 		# ax.plot(trig_rads, clean_s_dists, color="#C00ED4", linewidth=1.0, label='Trig Sound Distance')
 		# ax.plot(trig_rads, clean_ir_dists, color="#D40E5D", linewidth=1.0, label='Trig IR Distance')
 
 
 		# self.ax.scatter(0, 0, color="#3B0590", linewidth=17, label=f'CyBot', zorder=20)
-		cybotX, cybotY, cybotA = self.cybot.getCyBotPos()
-		self.ax.add_patch(plt.Circle((int(cybotX), int(cybotY)), radius=170, color='#3B0590', fill=True, linewidth=2, zorder=20))
+
+		# cybotX, cybotY, cybotA = self.cybot.getCyBotPos()
+		# self.ax.add_patch(plt.Circle((int(cybotX), int(cybotY)), radius=170, color='#3B0590', fill=True, linewidth=2, zorder=20))
 	
-		for i in range(len(self.obj_x_cords)):
-			self.ax.add_patch(plt.Circle((self.obj_x_cords[i], self.obj_y_cords[i]), radius=self.obj_sizes[i]*10, color="#000000", fill=True, zorder=10))
+		# for i in range(len(self.obj_x_cords)):
+		# 	self.ax.add_patch(plt.Circle((self.obj_x_cords[i], self.obj_y_cords[i]), radius=self.obj_sizes[i]*10, color="#000000", fill=True, zorder=10))
 
-		self.ax.set_aspect('equal')
+		# self.ax.set_aspect('equal')
 
-		self.ax.set_xticks(range(-3000, 3001, 1000))
-		self.ax.set_yticks(range(-3000, 3001, 1000))
+		self.ax.set_rticks(range(0, 220, 20))
+		self.ax.set_rmax(200)
+		self.ax.set_rlabel_position(-22.5)
+		self.ax.set_thetamax(180)
+
+		self.ax.set_xticks(np.arange(0,np.pi+.1,np.pi/4))
+		self.ax.xaxis.set_label_coords(0.5, 0.15)
 		
 		self.ax.grid(True)
 
