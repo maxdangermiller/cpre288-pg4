@@ -58,7 +58,7 @@ class CyBotComms:
 
         # [0x12] [Object Count (2 bytes)] [Object list]
         if cmdId == 0x12:
-            count = struct.unpack('<H', msg[1:3])[0]
+            count = struct.unpack('>H', msg[1:3])[0]
             return 3 + ObjectInfo.size() * count
 
         # [0x85] [Status] [X] [Y] [HEADING]
@@ -72,7 +72,7 @@ class CyBotComms:
             if len(msg) < 4:
                 return 4
 
-            count = struct.unpack('<H', msg[2:4])[0]
+            count = struct.unpack('>H', msg[2:4])[0]
             return 4 + ObjectInfo.size() * count
 
         # [0x89] [Status] [Distance]
@@ -83,7 +83,7 @@ class CyBotComms:
     
     def __decode_object_list(self, data:bytearray) -> list[ObjectInfo]:
         # [Object Count (2 bytes)] [Object list]
-        count = struct.unpack('<H', data[0:2])[0]
+        count = struct.unpack('>H', data[0:2])[0]
 
         objs = []
         for i in range(count):
@@ -117,11 +117,11 @@ class CyBotComms:
         
         # [0x10] [Bumper] [X] [Y] [HEADING]
         if cmdId == 0x10:
-            return struct.unpack('<BBfff', cmd)
+            return struct.unpack('>BBfff', cmd)
 
         # [0x11] [X] [Y] [HEADING]
         if cmdId == 0x11:
-            return struct.unpack('<Bfff', cmd)
+            return struct.unpack('>Bfff', cmd)
 
         # [0x12] [Object Count (2 bytes)] [Object list]
         if cmdId == 0x12:
@@ -131,7 +131,7 @@ class CyBotComms:
         
         # [0x13] [Border X] [Border Y]
         if cmdId == 0x13:
-            return struct.unpack('<Bff', cmd)
+            return struct.unpack('>Bff', cmd)
 
         # [0x81 - 0x84, 0x86] [Status]
         if cmdId in (0x81, 0x82, 0x83, 0x84, 0x86):
@@ -166,7 +166,7 @@ class CyBotComms:
             if status == STATUS_FAILED:
                 return cmdId, status
 
-            return struct.unpack('<BBf', cmd)
+            return struct.unpack('>BBf', cmd)
 
         return 0,
 
@@ -179,12 +179,12 @@ class CyBotComms:
     @classmethod
     def encode_move_relative(cls, distance_mm:int) -> bytes:
         # [0x01] [Distance in mm] (signed short)
-        return struct.pack('<Bh', 0x01, distance_mm)
+        return struct.pack('>Bh', 0x01, distance_mm)
 
     @classmethod
     def encode_turn_relative(cls, degrees:int) -> bytes:
         # [0x02] [Turn in degrees] (signed short)
-        return struct.pack('<Bh', 0x02, degrees)
+        return struct.pack('>Bh', 0x02, degrees)
 
     @classmethod
     def encode_move_to(cls, pos:Pos) -> bytes:
@@ -259,7 +259,7 @@ if __name__ == "__main__":
 
     # get distance succeeded with 42.5cm
     test.load_msg(bytes.fromhex("89 00"))
-    test.load_msg(struct.pack('<f', 42.5))
+    test.load_msg(struct.pack('>f', 42.5))
 
 
     while not test.empty():
