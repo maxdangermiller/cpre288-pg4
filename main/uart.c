@@ -96,7 +96,20 @@ void uart_sendChar(char data) {
 }
 
 
-void uart_get_msg() {
+void uart_sendResp(char cmd, char status) {
+	uart_sendChar(cmd);
+	uart_sendChar(status);
+}
+
+
+/**
+ * @brief Get most recent command
+ * 
+ * @return command_id (0 if command isn't complete)
+ */
+unsigned char uart_getCMD() {
+	if (!uart_flag) { return 0; }
+
 	int i;
 	
 	for (i = 0; i < expected_bytes; i++) {

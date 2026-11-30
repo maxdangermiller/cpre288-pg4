@@ -74,6 +74,7 @@ int main(void) {
 
         if (uart_flag) {
             uart_flag = 0;
+            uart_get_msg();
             cmd = uart_data;
     
             // sprintf(str, "User Pressed: %c\r\n\r\n", cmd);
