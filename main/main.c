@@ -27,7 +27,6 @@ static int smallest_object_index;
 
 
 // Interrupt Vars
-extern volatile char uart_data;
 extern volatile char uart_flag;
 
 // Functional Prototypes
@@ -73,9 +72,7 @@ int main(void) {
         scan_update();
 
         if (uart_flag) {
-            uart_flag = 0;
-            uart_get_msg();
-            cmd = uart_data;
+            cmd = uart_getCMD();
     
             // sprintf(str, "User Pressed: %c\r\n\r\n", cmd);
             // uart_sendStr(str);
