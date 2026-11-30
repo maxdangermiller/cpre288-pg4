@@ -22,10 +22,9 @@
 void uart_init(void);
 
 int uart_char_avl();
+void uart_get_msg();
 
 void uart_sendChar(char data);
-
-char uart_receive(void);
 
 void uart_sendStr(const char *data);
 
