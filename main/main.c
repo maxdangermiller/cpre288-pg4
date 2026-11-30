@@ -7,6 +7,7 @@
 #include "scan.h"
 #include "open_interface.h"
 #include "movement.h"
+#include "cliff.h"
 #include "timer.h"
 #include "uart.h"
 #include "lcd.h"
@@ -139,6 +140,11 @@ static void handle_manual_mode() {
         // Send current position
         case 'q':
             get_pos(cyBot);
+            break;
+
+        // use the latest cliff readings from the movement update
+        case 'l':
+            cliff_print(cyBot);
             break;
 
         // Return to start position
@@ -365,6 +371,7 @@ static void send_help() {
     uart_sendStr("S: Backward\r\n");
     uart_sendStr("D: Right\r\n");
     uart_sendStr("Q: GET CURRENT POSITION\r\n");
+    uart_sendStr("L: Read cliff sensors\r\n");
     uart_sendStr("R: RETURN TO START POINT\r\n");
     uart_sendStr("E: EXIT\r\n\r\n");
 }
