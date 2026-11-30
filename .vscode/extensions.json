@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "cschlosser.doxdocgen",
+    "ms-vscode.cpptools",
+    "njpwerner.autodocstring",
+    "github.vscode-pull-request-github",
+    "eamodio.gitlens"
+  ],
+  "unwantedRecommendations": [
+  ]
+}
