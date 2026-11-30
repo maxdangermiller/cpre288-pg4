@@ -1,0 +1,9 @@
+#ifndef CLIFF_H_
+#define CLIFF_H_
+
+#include "open_interface.h"
+
+// print cliff readings from the latest open interface update
+void cliff_print(const oi_t *cyBot);
+
+#endif
