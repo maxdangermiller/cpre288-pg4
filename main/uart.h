@@ -42,8 +42,8 @@ typedef struct UART_Msg {
 
 void uart_init(void);
 
-int uart_char_avl();
-unsigned char uart_getCMD();
+int uart_update();
+UART_Msg_t uart_read();
 
 void uart_sendChar(char data);
 

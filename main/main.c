@@ -18,12 +18,9 @@ static char str[100];
 
 
 static enum { MODE_AUTO = 0, MODE_MAN = 1 } ctrl_mode;
-static enum { AMS_WAIT, AMS_SCAN, AMS_POINT, AMS_GET_DIST, AMS_MOVE, AMS_AVOID, AMS_DONE } auto_mode_state, next_auto_mode_state;
 
 static int running;
-static char cmd;
-static int am_sent_wait_msg;
-static int smallest_object_index;
+static UART_Msg_t cmd;
 
 
 // Interrupt Vars
@@ -31,8 +28,6 @@ extern volatile char uart_flag;
 
 // Functional Prototypes
 static void handle_manual_mode();
-static void handle_auto_mode();
-static void handle_mode_toggle();
 static void move_to_object();
 static void get_pos();
 static void return_to_home();
@@ -53,42 +48,19 @@ int main(void) {
     
     lcd_printf("FINAL PROJECT\nPG4\n\nREADY");
 
-    /*
-    UART COMMANDS:
-    
-    T: Toggle control mode between auto and manual
-    M: MAP
-    C: Move within 5cm of object directly in front
-    W: Forward
-    A: Left
-    S: Backward
-    D: Right
-    Q: GET CURRENT POSITION
-    R: RETURN TO START POINT
-    E: EXIT
-    */
     while (running) {
         move_update();
         scan_update();
 
-        if (uart_flag) {
-            cmd = uart_getCMD();
-    
-            // sprintf(str, "User Pressed: %c\r\n\r\n", cmd);
-            // uart_sendStr(str);
+        if (uart_update()) {
+            cmd = uart_read();
 
-            lcd_printf("CMD: %c", cmd);
-
-            if (cmd == 't') {
-                handle_mode_toggle();
-            }
-    
+            lcd_printf("CMD: %02X\nV1: %6.2f\nV2: %6.2f\nV3: %6.2f\n", cmd.cmd, cmd.val1, cmd.val2, cmd.val3);
         }
         else {
-            cmd = '\0';
+            cmd.cmd = 0x00;
         }
         handle_manual_mode();
-        handle_auto_mode();
     }
 
     free(cyBot);
@@ -100,7 +72,7 @@ int main(void) {
 static void handle_manual_mode() {
     if (ctrl_mode != MODE_MAN) { return; }
 
-    switch (cmd) {
+    switch (cmd.cmd) {
         // Map
         case 'm':
             // scan_start(SCAN_ONCE);
@@ -108,194 +80,41 @@ static void handle_manual_mode() {
             scan_arround();
             break;
 
-        // Forward
-        case 'w':
-            move_forward(50);
+        // Move Relitive
+        case UART_CMD_MV_REL:
+            if (cmd.val1 > 0) {
+                move_forward(cmd.val1);
+            }
+            else {
+                move_backward(cmd.val1);
+            }
             break;
 
-        // Left
-        case 'a':
-            move_turn_ccw(45);
+        // Turn Relitive
+        case UART_CMD_TN_REL:
+            move_turn_rel(cmd.val1);
             break;
 
-        // running
-        case 's':
-            move_backward(50);
-            break;
-
-        // Right
-        case 'd':
-            move_turn_cw(45);
-            break;
-
-        // move to 5 cm from the object directly ahead
-        case 'c':
-            scan_ahead(&dist_ahead, false);    
-            move_to_object();
+        // Move to position
+        case UART_CMD_MV_TO:
+            move_set_target_position(cmd.val1, cmd.val2);
+            move_set_target_angle(cmd.val3);
             break;
 
         // Send current position
-        case 'q':
-            get_pos(cyBot);
+        case UART_CMD_POS:
+            // TODO: Implement get pos
+            // get_pos(cyBot);
             break;
 
         // Return to start position
-        case 'r':
+        case UART_CMD_HOME:
             return_to_home(cyBot);
             break;
 
-        case 'h':
-            send_help();
-            break;
-
-        // Exit
-        case 'e':
-            running = false;
-            break;
-
-        // TODO: Remove
-        case 'z':
-            scan_uart_send();
-            break;
-
         default:
             break;
     }
-}
-
-
-/**
- * @name Handle Auto Mode 
- */
-static void handle_auto_mode() {
-    if (ctrl_mode != MODE_AUTO)         return;
-    if (move_get_state() != MS_STOP)    return;
-    
-    if (auto_mode_state == AMS_WAIT) {
-        if (cmd != 'h' && !am_sent_wait_msg) {
-            switch (next_auto_mode_state) {
-                case AMS_SCAN:
-                    sprintf(str, "Press 'h' key to start scan!\r\n");
-                    break;
-
-                case AMS_POINT:
-                    // TODO: Modify
-                    /*
-                    sprintf(
-                        str, 
-                        "Next Step: Point towards object #%d.\r\nPress 'h' key to continue...\r\n", 
-                        objects[smallest_object_index].num
-                    );
-                    */
-                    break;
-
-                case AMS_GET_DIST:
-                    // TODO: Modify
-                    /*
-                    sprintf(
-                        str, 
-                        "Next Step: Get distance of object #%d when facing it.\r\nPress 'h' key to continue...\r\n", 
-                        objects[smallest_object_index].num
-                    );
-                    */
-                    break;
-
-                case AMS_MOVE:
-                    // TODO: Modify
-                    /*
-                    sprintf(
-                        str, 
-                        "Next Step: Move towards object #%d.\r\nPress 'h' key to continue...\r\n", 
-                        objects[smallest_object_index].num
-                    );
-                    */
-                    break;
-                
-                case AMS_DONE:
-                    uart_sendStr("Done. Press 'h' key to restart. \r\n");
-                    break;
-            }
-            am_sent_wait_msg = 1;
-            uart_sendStr(str);
-            return;
-        }
-        else if (cmd == 'h') {
-            auto_mode_state = next_auto_mode_state;
-            am_sent_wait_msg = 0;
-        }
-    }
-
-    switch (auto_mode_state) {
-        case AMS_SCAN:      // 1) Map
-            // TODO: Implment scan functionality in auto mode
-            // smallest_object_index = map(0);
-            auto_mode_state = AMS_WAIT;
-            next_auto_mode_state = AMS_POINT;
-            break;
-
-        case AMS_POINT:      // 2) Point
-            // TODO: Implement point functionality, or modify for new purposes
-            // move_turn_rel((double)objects[smallest_object_index].mp - 90.0);
-            auto_mode_state = AMS_WAIT;
-            next_auto_mode_state = AMS_GET_DIST;
-            break;
-
-        case AMS_GET_DIST:      // 3) Get Distance to object
-            // TODO: Modify
-            // scan_ahead(&dist_ahead, false);
-
-            auto_mode_state = AMS_WAIT;
-            next_auto_mode_state = AMS_MOVE;
-            break;
-        
-        case AMS_MOVE:      // 4) Move Towards Smallest Object
-            // TODO: Modify
-            // move_to_object();
-            auto_mode_state = AMS_WAIT;
-            next_auto_mode_state = AMS_DONE;
-            break;
-        case AMS_DONE:
-            auto_mode_state = AMS_WAIT;
-            next_auto_mode_state = AMS_SCAN;    
-            break;
-    }
-}
-
-
-/**
- * @name Handle Mode Switch 
- */
-static void handle_mode_toggle() {
-    if (ctrl_mode == MODE_AUTO) {
-        ctrl_mode = MODE_MAN;
-    }
-    else {
-        ctrl_mode = MODE_AUTO;
-    }
-
-    switch (ctrl_mode) {
-        case MODE_AUTO:
-            sprintf(str, "Switching to AUTO mode!\r\n\r\n");
-
-            auto_mode_state = AMS_WAIT;
-            next_auto_mode_state = AMS_SCAN;
-            am_sent_wait_msg = 0;
-
-            break;
-            
-        case MODE_MAN:
-            sprintf(str, "Switching to MANUAL mode!\r\n\r\n");
-            
-            break;
-
-        default:
-            sprintf(str, "Switching to an UNKNOWN mode!\r\n\r\n");
-    }
-
-    uart_sendStr(str);
-
-    // Stop any movement that is currently happening
-    move_abort();
 }
 
 

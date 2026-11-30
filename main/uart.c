@@ -115,24 +115,24 @@ void uart_sendResp(char cmd, char status) {
  * 
  * @return command_id (0 if command isn't complete)
  */
-unsigned char uart_getCMD() {
+int uart_update() {
 	if (!uart_flag) { return 0; }
 
 	uart_decode();
 
-	int i;
-	
-	for (i = 0; i < expected_bytes; i++) {
-        printf("%02X", raw_cmd[i]);
-    }
-    printf("\n");
+	uart_flag = 0;
 
-	printf("Decoded msg: CMD: %02X, Data: %4.2f, %4.2f, %4.2f\n", message.cmd, message.val1, message.val2, message.val3);
+	return 1;
 }
 
 
-int uart_char_avl() {
-	return uart_flag;
+/**
+ * @brief Get the newest complete message
+ * 
+ * @return UART_Msg_t of most recent message
+ */
+UART_Msg_t uart_read() {
+	return message;
 }
 
 
@@ -262,42 +262,45 @@ static float bytes_to_float(char* arr, int index) {
                     ((uint32_t)arr[index+2] << 16) |
                     ((uint32_t)arr[index+1] << 8)  |
                     ((uint32_t)arr[index]);
-	printf("Building float from %02X%02X%02X%02X\n", arr[index+3], arr[index+2], arr[index+1], arr[index]);
-	printf("Building float from %08X\n", temp);
+	// printf("Building float from %08X\n", temp);
 
 	float result;
 	memcpy(&result, &temp, sizeof(result));
 
-	printf("Got float: %f\n", result);
+	// printf("Got float: %f\n", result);
 
 	return result;
 }
 
 
+static signed short bytes_to_short(char* arr, int index) {
+
+	signed short s = ((signed short)arr[index] << 8) | arr[index + 1];
+
+	// printf("Building short from %02X%02X -> Got: %hX\n", arr[index], arr[index + 1], s);
+
+	return s;
+}
+
+
 /**
  * @brief Decode command and store it in the static message variable
+ * @pre uart_flag == 1
  */
 static void uart_decode() {
-	// Should not try to decode if there are no new messages
-	// Should not try to decode if the incoming message is incomplete
-	if (!uart_flag) 	{
-		printf("No new messages to decode!\n");
-		return;
-	}
-
-	UART_Msg_t new_msg;
+	static UART_Msg_t new_msg;
 	new_msg.cmd = raw_cmd[0];
 
-	printf("Decoding command: %02X\n", raw_cmd[0]);
+	// printf("Decoding command: %02X\n", raw_cmd[0]);
 
 	switch (raw_cmd[0]) {
 		case UART_CMD_MV_REL:
-			new_msg.val1 = ((unsigned short)raw_cmd[1] << 8) | raw_cmd[2];
+			new_msg.val1 = bytes_to_short(raw_cmd, 1);
 			new_msg.val2 = 0;
 			new_msg.val3 = 0;
 			break;
 		case UART_CMD_TN_REL:
-			new_msg.val1 = ((unsigned short)raw_cmd[1] << 8) | raw_cmd[2];
+			new_msg.val1 = bytes_to_short(raw_cmd, 1);
 			new_msg.val2 = 0;
 			new_msg.val3 = 0;
 			break;
@@ -337,10 +340,16 @@ static void uart_decode() {
 			new_msg.val3 = 0;
 			break;
 		default:
-			break;
+			uart_sendResp(0x80, 0x01);
+			return;
 	}
 
+	// printf("Decoded message to (%6.2f, %6.2f, %6.2f)\n", new_msg.val1, new_msg.val2, new_msg.val3);
+
 	uart_sendResp(0x80 | (new_msg.cmd & 0xF), 0x00);
-	message = new_msg;
-	uart_flag = 0;
+
+	message.cmd = new_msg.cmd;
+	message.val1 = new_msg.val1;
+	message.val2 = new_msg.val2;
+	message.val3 = new_msg.val3;
 }
