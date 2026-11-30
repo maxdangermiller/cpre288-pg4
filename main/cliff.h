@@ -6,4 +6,7 @@
 // print cliff readings from the latest open interface update
 void cliff_print(const oi_t *cyBot);
 
+// return true if any sensor reports a cliff
+bool cliff_detector(const oi_t *cyBot);
+
 #endif
