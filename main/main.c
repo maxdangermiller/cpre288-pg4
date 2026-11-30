@@ -1,6 +1,6 @@
 /**
  * @name Main File
- * @brief Main file for CprE 288 Lab 11
+ * @brief Main file for PG4 Final Project
  * @author Max Miller, Miles Davis, Sarah Bui, Catherine Cave
  */
 
@@ -12,12 +12,7 @@
 #include "lcd.h"
 
 
-static double dist_ahead;
 static oi_t *cyBot;
-static char str[100];
-
-
-static enum { MODE_AUTO = 0, MODE_MAN = 1 } ctrl_mode;
 
 static int running;
 static UART_Msg_t cmd;
@@ -27,11 +22,7 @@ static UART_Msg_t cmd;
 extern volatile char uart_flag;
 
 // Functional Prototypes
-static void handle_manual_mode();
-static void move_to_object();
-static void get_pos();
-static void return_to_home();
-static void send_help();
+static void handle_commands();
 
 int main(void) {
     timer_init();
@@ -44,7 +35,6 @@ int main(void) {
     move_init(&cyBot);
     
     running = true;
-    ctrl_mode = MODE_MAN;
     
     lcd_printf("FINAL PROJECT\nPG4\n\nREADY");
 
@@ -60,7 +50,7 @@ int main(void) {
         else {
             cmd.cmd = 0x00;
         }
-        handle_manual_mode();
+        handle_commands();
     }
 
     free(cyBot);
@@ -69,15 +59,15 @@ int main(void) {
 /**
  * @name Handle Manual Mode
  */
-static void handle_manual_mode() {
-    if (ctrl_mode != MODE_MAN) { return; }
+static void handle_commands() {
 
     switch (cmd.cmd) {
         // Map
-        case 'm':
+        case UART_CMD_MAP:
             // scan_start(SCAN_ONCE);
             // scan_block();
             scan_arround();
+            uart_sendResp(0x80 | cmd.cmd, 0x00);
             break;
 
         // Move Relitive
@@ -118,24 +108,5 @@ static void handle_manual_mode() {
         default:
             break;
     }
-}
-
-
-/**
- * @name move_to_object
- * @brief Moves within 5cm of the closest object
- */
-static void move_to_object() {
-
-	// sprintf(str, "Sound Distance(cm)\r\n");
-    // uart_sendStr(str);
-    // sprintf(str, "%f\r\n", dist_ahead);
-    // uart_sendStr(str);
-
-    sprintf(str, "Moving towards object in front of cybot\r\n");
-    int buffer = 2; //adjust how much space between Cybot and object, in cm
-    move_forward((int)((dist_ahead - buffer)*10)); 
-
-    dist_ahead = 0; // Reset to make sure we can't move to object multiple times
 }
 

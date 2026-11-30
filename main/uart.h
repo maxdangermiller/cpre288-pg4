@@ -9,7 +9,11 @@
 
 #include "Timer.h"
 #include <inc/tm4c123gh6pm.h>
+#include "driverlib/interrupt.h"
 #include <stdio.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include "scan.h"
 #include "movement.h"
 
 enum UART_Cmd_Values {
@@ -47,6 +51,7 @@ UART_Msg_t uart_read();
 
 void uart_sendResp(char cmd, char status);
 void uart_sendPos(Pos_t pos);
+void uart_sendObjs(ObjectInfo_t objs[], int len);
 
 void uart_sendChar(char data);
 

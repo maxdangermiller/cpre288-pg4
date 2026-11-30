@@ -22,18 +22,12 @@ static int obj_count = 0;
 
 static void send_d_table();
 
-static void scan_clean();
 static int scan_find_objs();
 static int scan_get_smallest();
 
 static void send_o_table();
 
 static void read_loc();
-static int outlier_ratio(float one, float two);
-static void fix_outliers();
-static void smooth_ping(int threshold);
-static void smooth_ir(int threshold);
-static double convert_s_ang(double a_s, double d_s);
 static void convert_obj(ObjectInfo_t *object);
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section);
 static float get_linear_size(SensorDataSection_t *data_section);
@@ -79,7 +73,11 @@ int scan_update() {
 		}
 		cur_index = 0;
 
-		scan_uart_send();
+		// scan_uart_send();
+		clean_data(sensor_data, SCAN_STEPS);
+		scan_find_objs();
+		uart_sendObjs(objects, obj_count);
+
 	}
 
 	// We made it through, so we successfully read the sensor interval

@@ -5,10 +5,7 @@
  */
 
 #include "uart.h"
-#include "driverlib/interrupt.h"
-#include <stdint.h>
-#include <stdbool.h>
-#include "movement.h"
+
 
 #define BAUD_RATE 115200
 #define CLOCK_RATE 16000000
@@ -34,8 +31,11 @@ static void uart_interrupt_handler();
 static float bytes_to_float(char* arr, int index);
 static void float_to_bytes(float f, char* arr, int index);
 static signed short bytes_to_short(char* arr, int index);
+static void int_to_bytes(int i, char* arr, int index);
 
 static void uart_decode();
+
+static void encode_object(ObjectInfo_t obj, char arr[], int index);
 
 /**
  * @brief Initilises UART functionality
@@ -109,7 +109,7 @@ void uart_sendChar(char data) {
 
 
 void uart_sendResp(char cmd, char status) {
-	printf("Sending Response: %02X %02X\n", cmd, status);
+	// printf("Sending Response: %02X %02X\n", cmd, status);
 	uart_sendChar(cmd);
 	uart_sendChar(status);
 }
@@ -126,13 +126,15 @@ void uart_sendPos(Pos_t pos) {
 	float_to_bytes(pos.y, arr, 6);
 	float_to_bytes(pos.a, arr, 10);
 	
+	/*
 	printf("%02X ", arr[0]);
 	printf("%02X ", arr[1]);
 	printf("%08X ", arr[2]);
 	printf("%08X ", arr[6]);
 	printf("%08X ", arr[10]);
 	printf("\n");
-
+	*/
+	
 	int i;
 
 	for (i = 0; i < 14; i++) {
@@ -141,6 +143,23 @@ void uart_sendPos(Pos_t pos) {
 
 	printf("\n");
 }
+
+
+void uart_sendObjs(ObjectInfo_t objs[], int len) {
+	uart_sendChar(0x88);	// Send Get Object response code
+	uart_sendChar(0x00);	// Send success status
+	
+	char arr[48];
+	int i, j;
+
+	for (i = 0; i < len; i++) {
+		encode_object(objs[i], arr, 0);
+
+		for (j = 0; j < 48; j++) {
+			uart_sendChar(arr[j]);
+		}
+	}
+} 
 
 
 /**
@@ -229,7 +248,7 @@ static char receive(void) {
 	static char byte;
 
 	// If we already have a pending command, ignore this one
-	if (uart_flag) return;
+	if (uart_flag) return 0;
 
 	// If there's an error, don't attempt to recieve
 	if (UART1_DR_R & 0b111100000000) {
@@ -320,7 +339,7 @@ static void float_to_bytes(float f, char* arr, int index) {
 	arr[index+1] = temp[2];
 	arr[index+0] = temp[3];
 
-	printf("from float: %f -> bytes: %2X%2X%2X%2X\n", f, temp[0], temp[1], temp[2], temp[3]);
+	// printf("from float: %f -> bytes: %2X%2X%2X%2X\n", f, temp[0], temp[1], temp[2], temp[3]);
 }
 
 
@@ -331,6 +350,27 @@ static signed short bytes_to_short(char* arr, int index) {
 	// printf("Building short from %02X%02X -> Got: %hX\n", arr[index], arr[index + 1], s);
 
 	return s;
+}
+
+
+/**
+ * @brief Convert int to a byte array to send to the conductor
+ * 
+ * @param i is the int to write
+ * @param arr array to write to
+ * @param index start position to write to
+ */
+static void int_to_bytes(int i, char* arr, int index) {
+	char temp[sizeof(int)];
+
+	memcpy(&temp, &i, sizeof(int));
+
+	arr[index+3] = temp[0];
+	arr[index+2] = temp[1];
+	arr[index+1] = temp[2];
+	arr[index+0] = temp[3];
+
+	// printf("from int: %d -> bytes: %2X%2X%2X%2X\n", i, temp[0], temp[1], temp[2], temp[3]);
 }
 
 
@@ -401,4 +441,26 @@ static void uart_decode() {
 	message.val1 = new_msg.val1;
 	message.val2 = new_msg.val2;
 	message.val3 = new_msg.val3;
+}
+
+
+/**
+ * @brief Encode an object to send to the Conductor
+ * 
+ * @param obj to encode
+ * @param arr to write to
+ * @param index to start writing at in arr
+ */
+static void encode_object(ObjectInfo_t obj, char arr[], int index) {
+	int_to_bytes	(obj.num, 			arr, index);
+	float_to_bytes	(obj.mp, 			arr, index+4);
+	float_to_bytes	(obj.s_dist, 		arr, index+8);
+	float_to_bytes	(obj.ir_dist, 		arr, index+16);
+	float_to_bytes	(obj.len, 			arr, index+20);
+	float_to_bytes	(obj.pos.x, 		arr, index+24);
+	float_to_bytes	(obj.pos.y, 		arr, index+28);
+	float_to_bytes	(obj.pos.a, 		arr, index+32);
+	float_to_bytes	(obj.scan_pos.x, 	arr, index+36);
+	float_to_bytes	(obj.scan_pos.y, 	arr, index+40);
+	float_to_bytes	(obj.scan_pos.a, 	arr, index+44);
 }
