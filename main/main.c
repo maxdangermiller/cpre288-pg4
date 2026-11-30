@@ -41,9 +41,6 @@ static void return_to_home();
 static void send_help();
 
 int main(void) {
-    bool last_cliff = false;
-    unsigned int last_cliff_report = 0;
-
     timer_init();
     lcd_init();
 
@@ -74,16 +71,6 @@ int main(void) {
     */
     while (running) {
         move_update();
-        bool cliff = cliff_detector(cyBot);
-        unsigned int now = timer_getMillis();
-
-        // send changes right away and repeat for new gui connections
-        if (cliff != last_cliff || now - last_cliff_report >= 250) {
-            uart_sendStr(cliff ? "CLIFF 1\r\n" : "CLIFF 0\r\n");
-            last_cliff = cliff;
-            last_cliff_report = now;
-        }
-
         scan_update();
 
         if (uart_flag) {
