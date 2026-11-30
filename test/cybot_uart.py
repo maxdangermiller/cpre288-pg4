@@ -11,7 +11,7 @@ class CybotUART:
 		self.HOST = host
 		self.PORT = port
 
-		self.last_cmd = ''
+		self.cliff_detected = None
 		self.cybot_pos = (0, 0, 0)
 		self.map_listen = False
 		self.auto_mode = False
@@ -19,57 +19,39 @@ class CybotUART:
 
 	def receive_messages(self):
 		pending = ""
-		
-		"""Background task that waits for and handles new server messages."""
 		while True:
 			try:
 				raw_data = self.cybot_socket.recv(1028)
 				if not raw_data:
 					print("\nDisconnected from server.")
 					break
-
-				data = raw_data.decode()
-				lines = data.splitlines()
-
-				if len(lines) == 0:
-					pending = data
-					continue
-
-				if (self.last_cmd == 'q'):
-					line = lines[0]
-					nums = line.replace("(", '').replace(')', '').split(", ")
-					self.cybot_pos = (float(nums[0]), float(nums[1]), float(nums[2]))
-					continue
-				
-				# If there's something pending, go ahead and write it with the remainer of the line
-				if len(pending) > 0:
-					# print("Wrote Pending.")
-					self.data_stack.append(pending + lines[0].replace('\t', ' '))
-					print(self.data_stack[-1])
-					pending = ""
-
-				# Otherwise if there are more than 1 line, go ahead and write the first one
-				elif len(lines) > 1:
-					self.data_stack.append(lines[0].replace('\t', ' '))
-					print(self.data_stack[-1])
-				
-
-				# If there are more than 2 lines, write all except the last one
-				for line in lines[1:-1]:
-					self.data_stack.append(line.replace('\t', ' '))
-					print(self.data_stack[-1])
-
-				# If the last line is complete, write it
-				if data[len(data) - 1] == '\n':
-					self.data_stack.append(lines[len(lines) - 1].replace('\t', ' '))
-					print(self.data_stack[-1])
-				
-				# Otherwise if it's not complete set the line as pending
-				else:
-					pending = lines[len(lines) - 1].replace('\t', ' ')
-
 			except (ConnectionResetError, OSError):
 				break
+
+			lines = (pending + raw_data.decode()).split("\n")
+			pending = lines.pop()
+			for line in lines:
+				line = line.rstrip("\r")
+				if line in ("CLIFF 0", "CLIFF 1"):
+					detected = line == "CLIFF 1"
+					if detected != self.cliff_detected:
+						print(line)
+					self.cliff_detected = detected
+					continue
+
+				if line.startswith("(") and line.endswith(")"):
+					try:
+						x, y, angle = map(float, line[1:-1].split(","))
+					except ValueError:
+						pass
+					else:
+						self.cybot_pos = (x, y, angle)
+						continue
+
+				self.data_stack.append(line.replace("\t", " "))
+				print(self.data_stack[-1])
+
+		self.cliff_detected = None
 
 	def connect(self):
 		self.cybot_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -87,7 +69,6 @@ class CybotUART:
 		for c in cmd:
 			self.handle_cmd(c)
 			self.cybot_socket.send(c.encode())	
-			self.last_cmd = c
 
 	def handle_cmd(self, cmd:str):
 

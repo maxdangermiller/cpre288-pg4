@@ -1,6 +1,11 @@
 #include "cliff.h"
 #include "uart.h"
 
+bool cliff_detector(const oi_t *cyBot) {
+    return cyBot->cliffLeft || cyBot->cliffFrontLeft ||
+           cyBot->cliffFrontRight || cyBot->cliffRight;
+}
+
 void cliff_print(const oi_t *cyBot) {
     char str[100];
 

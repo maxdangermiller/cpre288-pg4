@@ -35,6 +35,11 @@ class Application:
 		self.modeText = tk.Label(root, textvariable=self.modeState)
 		self.modeText.place(x=90, y=600, width=160, height=30)
 
+		self.cliffState = tk.StringVar(value="Cliff status unavailable")
+		self.cliffText = tk.Label(root, textvariable=self.cliffState)
+		self.cliffText.place(x=70, y=570, width=200, height=30)
+		self.update_cliff()
+
 		# self.objectListTxt = tk.StringVar()
 		# self.objectListTxt.set("")
 
@@ -125,6 +130,16 @@ class Application:
 		else:
 			self.modeState.set("Current Mode: AUTO")
 		self.cybot.send('t')
+
+	def update_cliff(self):
+		detected = self.cybot.cliff_detected
+		if detected is None:
+			self.cliffState.set("Cliff status unavailable")
+		elif detected:
+			self.cliffState.set("Cliff detected")
+		else:
+			self.cliffState.set("No cliff detected")
+		self.root.after(100, self.update_cliff)
 
 	def update_plot(self):
 		angle_degrees = []
