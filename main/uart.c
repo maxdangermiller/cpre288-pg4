@@ -149,9 +149,9 @@ void uart_sendObjs(ObjectInfo_t objs[], int len) {
 	uart_sendChar(0x88);	    // Send Get Object response code
 	uart_sendChar(0x00);	    // Send success status
 
-	// Send object length
-	uart_sendChar((len >> 8) & 0xFF);
+	// Send object count, least significant byte first
 	uart_sendChar(len & 0xFF);
+	uart_sendChar((len >> 8) & 0xFF);
 	
 	char arr[44];
 	int i, j;
@@ -168,9 +168,9 @@ void uart_sendObjs(ObjectInfo_t objs[], int len) {
 void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
 	uart_sendChar(0x12);	    // Send Get Object response code
 
-	// Send object length
-	uart_sendChar((len >> 8) & 0xFF);
+	// Send object count, least significant byte first
 	uart_sendChar(len & 0xFF);
+	uart_sendChar((len >> 8) & 0xFF);
 	
 	char arr[44];
 	int i, j;
@@ -330,7 +330,7 @@ static void uart_interrupt_handler() {
  * @return float 
  */
 static float bytes_to_float(const volatile unsigned char* arr, int index) {
-	// The frames come in reverse, so we need to flip them back
+	// Floats come least significant byte first, so the last byte is the most significant
 	uint32_t temp = ((uint32_t)arr[index+3] << 24) |
                     ((uint32_t)arr[index+2] << 16) |
                     ((uint32_t)arr[index+1] << 8)  |
@@ -353,26 +353,14 @@ static float bytes_to_float(const volatile unsigned char* arr, int index) {
  * @param index start position to write to
  */
 static void float_to_bytes(float f, char* arr, int index) {
-	char temp[sizeof(float)];
-
-	memcpy(&temp, &f, sizeof(float));
-
-	arr[index+3] = temp[0];
-	arr[index+2] = temp[1];
-	arr[index+1] = temp[2];
-	arr[index+0] = temp[3];
-
-	// printf("from float: %f -> bytes: %2X%2X%2X%2X\n", f, temp[0], temp[1], temp[2], temp[3]);
+	// The TM4C is little-endian, so the bytes are already least significant first
+	memcpy(&arr[index], &f, sizeof(float));
 }
 
 
 static signed short bytes_to_short(const volatile unsigned char* arr, int index) {
-
-	signed short s = ((signed short)arr[index] << 8) | arr[index + 1];
-
-	// printf("Building short from %02X%02X -> Got: %hX\n", arr[index], arr[index + 1], s);
-
-	return s;
+	// Shorts come least significant byte first
+	return (signed short)(((unsigned short)arr[index + 1] << 8) | arr[index]);
 }
 
 
@@ -384,16 +372,8 @@ static signed short bytes_to_short(const volatile unsigned char* arr, int index)
  * @param index start position to write to
  */
 static void int_to_bytes(int i, char* arr, int index) {
-	char temp[sizeof(int)];
-
-	memcpy(&temp, &i, sizeof(int));
-
-	arr[index+3] = temp[0];
-	arr[index+2] = temp[1];
-	arr[index+1] = temp[2];
-	arr[index+0] = temp[3];
-
-	// printf("from int: %d -> bytes: %2X%2X%2X%2X\n", i, temp[0], temp[1], temp[2], temp[3]);
+	// The TM4C is little-endian, so the bytes are already least significant first
+	memcpy(&arr[index], &i, sizeof(int));
 }
 
 
