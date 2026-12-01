@@ -38,9 +38,9 @@ void cliff_print(const oi_t *cyBot) {
 }
 
 void cliff_print_lcd(const oi_t *cyBot) {
-    lcd_printf("L: %u\nFL: %u\nFR: %u\nR: %u",
-               (unsigned int)cyBot->cliffLeft,
-               (unsigned int)cyBot->cliffFrontLeft,
-               (unsigned int)cyBot->cliffFrontRight,
-               (unsigned int)cyBot->cliffRight);
+    lcd_printf("L: %d\nFL: %d\nFR: %d\nR: %d",
+               (unsigned int)cyBot->cliffLeftSignal,
+               (unsigned int)cyBot->cliffFrontLeftSignal,
+               (unsigned int)cyBot->cliffFrontRightSignal,
+               (unsigned int)cyBot->cliffRightSignal);
 }
