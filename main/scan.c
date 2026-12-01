@@ -71,6 +71,12 @@ int scan_update() {
 		if (scan_mode == SCAN_ONCE) {
 			scan_mode = SCAN_NONE;
 		}
+
+		clean_data(sensor_data, SCAN_STEPS);
+		scan_find_objs();
+		lcd_printf("OBJECTS: %d", obj_count);
+		uart_sendAutoScan(objects, obj_count);
+		
 		cur_index = 0;
 
 	}

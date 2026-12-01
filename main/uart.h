@@ -52,6 +52,7 @@ UART_Msg_t uart_read();
 void uart_sendResp(char cmd, char status);
 void uart_sendPos(Pos_t pos);
 void uart_sendObjs(ObjectInfo_t objs[], int len);
+void uart_sendAutoScan(ObjectInfo_t objs[], int len);
 
 void uart_sendChar(char data);
 

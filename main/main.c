@@ -61,10 +61,12 @@ static void handle_commands() {
     switch (cmd.cmd) {
         // Map
         case UART_CMD_MAP:
-            // scan_start(SCAN_ONCE);
-            scan_block();
-            // scan_arround();
             uart_sendResp(0x86, 0x00);
+            if (!scan_update()) {
+                scan_start(SCAN_CONT);
+            }
+            // scan_block();
+            // scan_arround();
             break;
 
         // Move Relitive

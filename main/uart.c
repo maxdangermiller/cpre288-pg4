@@ -165,6 +165,25 @@ void uart_sendObjs(ObjectInfo_t objs[], int len) {
 	}
 } 
 
+void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
+	uart_sendChar(0x12);	    // Send Get Object response code
+
+	// Send object length
+	uart_sendChar((len >> 8) & 0xFF);
+	uart_sendChar(len & 0xFF);
+	
+	char arr[44];
+	int i, j;
+
+	for (i = 0; i < len; i++) {
+		encode_object(objs[i], arr, 0);
+
+		for (j = 0; j < 44; j++) {
+			uart_sendChar(arr[j]);
+		}
+	}
+} 
+
 
 /**
  * @brief Get most recent command

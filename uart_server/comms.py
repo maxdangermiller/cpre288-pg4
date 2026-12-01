@@ -126,6 +126,7 @@ class CyBotComms:
 
         # [0x12] [Object Count (2 bytes)] [Object list]
         if cmdId == 0x12:
+            print("Decoding object update!", cmd.hex())
             objs = self.__decode_object_list(cmd[1:])
             return cmdId, len(objs), objs
         
