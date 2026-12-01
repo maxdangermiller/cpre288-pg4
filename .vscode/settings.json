@@ -3,6 +3,11 @@
     "cSpell.words": [
         "AFSEL",
         "CYBOT",
+        "FBRD",
+        "GPIOB",
+        "IBRD",
+        "LCRH",
+        "NVIC",
         "PORTB",
         "RCGCGPIO",
         "RCGCUART"

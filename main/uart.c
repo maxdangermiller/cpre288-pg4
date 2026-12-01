@@ -72,22 +72,22 @@ void uart_init(void){
 	GPIO_PORTB_DIR_R &= ~(0b00000001);		// sets pb0 as input	(RX)
 	GPIO_PORTB_DIR_R |= 0b0000010;			// sets pb1 as output	(TX)
 	
-	double fbrd;						// Float baud rate
-    int    ibrd;						// Int baud rate
+	double f_brd;						// Float baud rate
+    int    i_brd;						// Int baud rate
 
 	// UART BAUD RATE: 	https://class.ece.iastate.edu/cpre288/resources/docs/Tiva_TM4C123GH6PM_datasheet.pdf#page=903
-	fbrd = (double)CLOCK_RATE / (16.0 * BAUD_RATE);
-    ibrd = (int)(fbrd);
-    fbrd = (fbrd - ibrd) * 64 + 0.5;
+	f_brd = (double)CLOCK_RATE / (16.0 * BAUD_RATE);
+    i_brd = (int)(f_brd);
+    f_brd = (f_brd - i_brd) * 64 + 0.5;
 
 	int line_ctrl = (DATA_BITS << 5) + (PARITY << 1);
 
-	UART1_CTL_R &= ~0b1;      			// disable UART1 (page 918)
-    UART1_IBRD_R = ibrd;        		// write integer portion of BRD to IBRD
-    UART1_FBRD_R = (int)fbrd;   		// write fractional portion of BRD to FBRD
-    UART1_LCRH_R = line_ctrl;        	// write serial communication parameters (page 916) * 8bit and no parity
-    UART1_CC_R   = 0x0;          		// use system clock as clock source (page 939) 
-    UART1_CTL_R |= 0b1;        			// enable UART1
+	UART1_CTL_R &= ~0b1;				// disable UART1 (page 918)
+    UART1_IBRD_R = i_brd;				// write integer portion of BRD to I-BRD
+    UART1_FBRD_R = (int)f_brd;			// write fractional portion of BRD to F-BRD
+    UART1_LCRH_R = line_ctrl;			// write serial communication parameters (page 916) * 8bit and no parity
+    UART1_CC_R   = 0x0;					// use system clock as clock source (page 939) 
+    UART1_CTL_R |= 0b1;					// enable UART1
 
     // Enable interrupts for receiving bytes through UART1
     UART1_IM_R |= 0b10000; //enable interrupt on receive - page 924
@@ -97,7 +97,7 @@ void uart_init(void){
     NVIC_EN0_R |= 0b1000000; //enable uart1 interrupts - page 104
 
     // Find the vector number of UART1 in table 2-9 ! UART1 is 22 from vector number page 104
-    IntRegister(INT_UART1, uart_interrupt_handler); //give the microcontroller the address of our interrupt handler - page 104 22 is the vector number
+    IntRegister(INT_UART1, uart_interrupt_handler); 	// give the micro controller the address of our interrupt handler
 }
 
 
@@ -140,8 +140,6 @@ void uart_sendPos(Pos_t pos) {
 	for (i = 0; i < 14; i++) {
 		uart_sendChar(arr[i]);
 	}
-
-	printf("\n");
 }
 
 
@@ -265,28 +263,30 @@ static int read_cmd_frame(char* c) {
  * 
  * @pre UART1_FR_R & 0x10 != 0
  * 
- * @return char representing the recieved frame
+ * @return char representing the received frame
  */
 static char receive(void) {
 	static char byte;
 
-	// If we already have a pending command, ignore this one
+	// Always read the byte (only once), so the receive interrupt clears even if we drop it
+	uint32_t data = UART1_DR_R;
+
+	// If we already have a pending command, drop this byte
 	if (uart_flag) return 0;
 
-	// If there's an error, don't attempt to recieve
-	if (UART1_DR_R & 0b111100000000) {
+	// If there's an error, don't attempt to receive
+	if (data & 0b111100000000) {
 		// Reset state
 		raw_cmd_index = 0;
 		expected_bytes = 0;
 		return 0;
 	}
 
-	byte = (char)(UART1_DR_R & 0xFF);
+	byte = (char)(data & 0xFF);
 
 	// If we should be receiving a command, then read in the frame
-	// If it's not a valid command id, then return 0
+	// If it's not a valid command id (like the Conductor's 0x9X acks), then ignore it
 	if (raw_cmd_index == 0 && !read_cmd_frame(&byte)) {
-		printf("Command was invalid %02X\n", byte);
 		return 0;
 	}
 
@@ -308,7 +308,7 @@ static char receive(void) {
  */
 static void uart_interrupt_handler() {
 	// Check the Masked Interrup Status
-	// If the inturpt isn't for our UART instance, ignore it
+	// If the interrupt isn't for our UART instance, ignore it
 	if ((UART1_MIS_R & 0b10000) == 0) {
 		return;
 	}
@@ -316,8 +316,8 @@ static void uart_interrupt_handler() {
 	// Handle the data
 	receive();
 	
-	// Clear the interrup   
-	UART1_ICR_R &= ~0b10000;
+	// Clear the receive interrupt (ICR is write-1-to-clear)
+	UART1_ICR_R = 0b10000;
 
 }
 

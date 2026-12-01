@@ -205,7 +205,8 @@ static int scan_find_objs() {
 				sensor_data[i].ir_dist > section.ir_dist &&
 				section.s_dist <= MAX_OBJ_DIST
 			) {
-				if (identify_object(&object, &section)) {
+				// Stop adding objects once the array is full
+				if (obj_count < MAX_OBJECTS && identify_object(&object, &section)) {
 					object.num = obj_count + 1;
 					objects[obj_count++] = object;
 				}

@@ -1,4 +1,4 @@
-"""Everything the Conductor knows about the world, kept for drawing and future pathfinding"""
+"""Everything the Conductor knows about the world, kept for drawing and future path finding"""
 import math
 from dataclasses import dataclass, field
 from comm_types import ObjectInfo, Pos
