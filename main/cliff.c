@@ -2,9 +2,8 @@
 #include "lcd.h"
 #include "uart.h"
 
-// CHANGE THESE VALUES AFTER TESTING YOUR SENSOR READINGS
-#define BLACK_THRESHOLD 1000
-#define WHITE_THRESHOLD 3200
+#define BLACK_THRESHOLD 100
+#define WHITE_THRESHOLD 1200
 
 bool cliff_detector(const oi_t *cyBot) {
 
@@ -39,8 +38,8 @@ void cliff_print(const oi_t *cyBot) {
 
 void cliff_print_lcd(const oi_t *cyBot) {
     lcd_printf("L: %u\nFL: %u\nFR: %u\nR: %u",
-               (unsigned int)cyBot->cliffLeft,
-               (unsigned int)cyBot->cliffFrontLeft,
-               (unsigned int)cyBot->cliffFrontRight,
-               (unsigned int)cyBot->cliffRight);
+               (unsigned int)cyBot->cliffLeftSignal,
+               (unsigned int)cyBot->cliffFrontLeftSignal,
+               (unsigned int)cyBot->cliffFrontRightSignal,
+               (unsigned int)cyBot->cliffRightSignal);
 }
