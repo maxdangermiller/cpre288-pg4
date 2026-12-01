@@ -394,6 +394,7 @@ class ConductorUI:
             # [0x12] [Object Count] [Object list]
             elif cmdId == 0x12:
                 _, count, objs = msg
+                self.state.clear_objects_ahead(self.state.pose)
                 self.state.add_objects(objs)
 
             # [0x13] [Border X] [Border Y]
