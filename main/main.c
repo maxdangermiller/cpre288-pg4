@@ -1,57 +1,86 @@
-/**
+**
  * @name Main File
  * @brief Main file for PG4 Final Project
  * @author Max Miller, Miles Davis, Sarah Bui, Catherine Cave
  */
 
+ #include "cliff.h"
+ #include "lcd.h"
+ #include "open_interface.h"
+ #include "Timer.h"
+
+ int main(void) {
+     oi_t* cybot;
+
+     cybot = oi_alloc();
+     oi_init(cybot);
+
+     timer_init();
+     lcd_init();
+
+     lcd_printf("Cliff test\nWaiting for base");
+
+     oi_init(cybot);
+     oi_setWheels(0, 0);
+
+     while (1) {
+
+         // Update sensor readings
+         oi_update(&sensors);
+
+         // Print raw sensor readings to UART
+         cliff_print(&sensors);
+
+         // Check for black tape (hole)
+         if (sensors.cliffLeftSignal < BLACK_THRESHOLD ||
+             sensors.cliffFrontLeftSignal < BLACK_THRESHOLD ||
+             sensors.cliffFrontRightSignal < BLACK_THRESHOLD ||
+             sensors.cliffRightSignal < BLACK_THRESHOLD) {
+
+             lcd_printf("HOLE DETECTED!\nBlack tape");
+
+         }
+
+         // Check for white tape (boundary)
+         else if (sensors.cliffLeftSignal > WHITE_THRESHOLD ||
+                  sensors.cliffFrontLeftSignal > WHITE_THRESHOLD ||
+                  sensors.cliffFrontRightSignal > WHITE_THRESHOLD ||
+                  sensors.cliffRightSignal > WHITE_THRESHOLD) {
+
+             lcd_printf("BOUNDARY!\nWhite tape");
+
+         }
+
+         // No tape detected
+         else {
+             lcd_printf("No tape detected");
+         }
+     }
+ }
 // #include "cliff.h"
 // #include "lcd.h"
 // #include "open_interface.h"
 // #include "Timer.h"
 
 // int main(void) {
-//     oi_t sensors = {0};
+//     oi_t* cybot;
+
+//     oi_alloc(cybot);
+//     oi_init(cybot);
 
 //     timer_init();
 //     lcd_init();
 
-//     lcd_printf("Cliff test\nWaiting for base");
-
-//     oi_init(&sensors);
+//     oi_init(cybot);
 //     oi_setWheels(0, 0);
 
 //     while (1) {
 
-//         // Update sensor readings
-//         oi_update(&sensors);
+//         // Update the sensor readings
+//         oi_update(cybot);
 
-//         // Print raw sensor readings to UART
-//         cliff_print(&sensors);
-
-//         // Check for black tape (hole)
-//         if (sensors.cliffLeftSignal < BLACK_THRESHOLD ||
-//             sensors.cliffFrontLeftSignal < BLACK_THRESHOLD ||
-//             sensors.cliffFrontRightSignal < BLACK_THRESHOLD ||
-//             sensors.cliffRightSignal < BLACK_THRESHOLD) {
-
-//             lcd_printf("HOLE DETECTED!\nBlack tape");
-
-//         }
-
-//         // Check for white tape (boundary)
-//         else if (sensors.cliffLeftSignal > WHITE_THRESHOLD ||
-//                  sensors.cliffFrontLeftSignal > WHITE_THRESHOLD ||
-//                  sensors.cliffFrontRightSignal > WHITE_THRESHOLD ||
-//                  sensors.cliffRightSignal > WHITE_THRESHOLD) {
-
-//             lcd_printf("BOUNDARY!\nWhite tape");
-
-//         }
-
-//         // No tape detected
-//         else {
-//             lcd_printf("No tape detected");
-//         }
+//         // Print raw infrared readings to UART
+//         cliff_print(cybot);
 //     }
 // }
 #include "cliff.h"

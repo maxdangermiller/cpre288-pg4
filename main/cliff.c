@@ -2,9 +2,8 @@
 #include "lcd.h"
 #include "uart.h"
 
-// CHANGE THESE VALUES AFTER TESTING YOUR SENSOR READINGS
-#define BLACK_THRESHOLD 1000
-#define WHITE_THRESHOLD 3200
+#define BLACK_THRESHOLD 100
+#define WHITE_THRESHOLD 1200
 
 bool cliff_detector(const oi_t *cyBot) {
 
