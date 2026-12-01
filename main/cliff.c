@@ -5,12 +5,8 @@
 #define BLACK_THRESHOLD 100
 #define WHITE_THRESHOLD 2600
 
-<<<<<<< HEAD
-bool cliff_detector(const oi_t *cyBot) {
-=======
 bool cliff_detector(const oi_t *cyBot)
 {
->>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
 
     return (cyBot->cliffLeftSignal < BLACK_THRESHOLD ||
             cyBot->cliffLeftSignal > WHITE_THRESHOLD ||
@@ -24,12 +20,8 @@ bool cliff_detector(const oi_t *cyBot)
             cyBot->cliffRightSignal < BLACK_THRESHOLD ||
             cyBot->cliffRightSignal > WHITE_THRESHOLD);
 }
-<<<<<<< HEAD
-void cliff_print(const oi_t *cyBot) {
-=======
 void cliff_print(const oi_t *cyBot)
 {
->>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
     char str[100];
 
     // print the raw signal then the flag for each sensor
@@ -46,22 +38,15 @@ void cliff_print(const oi_t *cyBot)
     uart_sendStr(str);
 }
 
-<<<<<<< HEAD
-void cliff_print_lcd(const oi_t *cyBot) {
-    lcd_printf("L: %d\nFL: %d\nFR: %d\nR: %d",
-=======
 void cliff_print_lcd(const oi_t *cyBot)
 {
     /*
    
     lcd_printf("L: %u\nFL: %u\nFR: %u\nR: %u",
->>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
                (unsigned int)cyBot->cliffLeftSignal,
                (unsigned int)cyBot->cliffFrontLeftSignal,
                (unsigned int)cyBot->cliffFrontRightSignal,
                (unsigned int)cyBot->cliffRightSignal);
-<<<<<<< HEAD
-=======
     */
 
     // Check for black tape (hole)
@@ -89,5 +74,14 @@ void cliff_print_lcd(const oi_t *cyBot)
     {
         lcd_printf("No tape detected");
     }
->>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
+}
+void cliff_update()  {
+    /*
+        Create a function that detects if the cybot is on a boundary
+        pull data from the cliff boundaries 
+        while the boundaries are triggered the function needs to collect the following data: 
+            integer 1 if white 
+            integer 2 if black
+            x and y coordinates in relation to the cybot's staring location as the origin
+    */ 
 }
