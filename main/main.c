@@ -1,0 +1,124 @@
+/**
+ * @name Main File
+ * @brief Main file for PG4 Final Project
+ * @author Max Miller, Miles Davis, Sarah Bui, Catherine Cave
+ */
+
+#include "scan.h"
+#include "open_interface.h"
+#include "movement.h"
+#include "timer.h"
+#include "uart.h"
+#include "lcd.h"
+
+
+static oi_t *cyBot;
+
+static int running;
+static UART_Msg_t cmd;
+
+static ScanMode_t last_mode = SCAN_NONE;
+
+
+// Interrupt Vars
+extern volatile char uart_flag;
+
+// Functional Prototypes
+static void handle_commands();
+
+int main(void) {
+    timer_init();
+    lcd_init();
+
+    lcd_printf("FINAL PROJECT\nPG4\n\nINITIALIZING...");
+
+    uart_init();
+    scan_init();
+    move_init(&cyBot);
+    
+    running = true;
+    
+    lcd_printf("FINAL PROJECT\nPG4\n\nREADY");
+
+    while (running) {
+        if (move_get_state() != MS_STOP && scan_get_mode() != SCAN_NONE) {
+            last_mode = scan_get_mode();
+            scan_start(SCAN_NONE);
+        }
+        
+        move_update();
+        scan_update();
+        
+        if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
+            scan_start(last_mode);
+            last_mode = SCAN_NONE;
+        }
+
+        if (uart_update()) {
+            cmd = uart_read();
+
+            lcd_printf("CMD: %02X\nV1: %6.2f\nV2: %6.2f\nV3: %6.2f\n", cmd.cmd, cmd.val1, cmd.val2, cmd.val3);
+            handle_commands();
+        }
+    }
+
+    free(cyBot);
+}
+
+/**
+ * @name Handle Manual Mode
+ */
+static void handle_commands() {
+
+    switch (cmd.cmd) {
+        // Map
+        case UART_CMD_MAP:
+            uart_sendResp(0x86, 0x00);
+            if (!scan_update()) {
+                scan_start(SCAN_CONT);
+            }
+            // scan_block();
+            // scan_arround();
+            break;
+
+        // Move Relative
+        case UART_CMD_MV_REL:
+            move_forward(cmd.val1);
+            uart_sendResp(0x80 | cmd.cmd, 0x00);
+            break;
+
+        // Turn Relative
+        case UART_CMD_TN_REL:
+            move_turn_rel(cmd.val1);
+            uart_sendResp(0x80 | cmd.cmd, 0x00);
+            break;
+
+        // Move to position
+        case UART_CMD_MV_TO:
+            move_set_target_position(cmd.val1, cmd.val2);
+            move_set_target_angle(cmd.val3);
+            uart_sendResp(0x80 | cmd.cmd, 0x00);
+            break;
+
+        // Send current position
+        case UART_CMD_POS:
+            uart_sendPos(move_get_current_pos());
+
+            break;
+
+        // Return to start position
+        case UART_CMD_HOME:
+            move_set_target(0, 0, 0);
+            uart_sendResp(0x80 | cmd.cmd, 0x00);
+            break;
+        
+        // Return to start position
+        case UART_CMD_OBJS:
+            scan_uart_send();
+            break;
+
+        default:
+            break;
+    }
+}
+

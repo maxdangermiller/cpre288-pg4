@@ -8,7 +8,6 @@
  */
 #include "movement.h"
 #include "uart.h"
-#include "scan.h"
 #include <stdio.h>
 
 // CyBot 24
@@ -56,10 +55,6 @@ static double dist_change;		// Distance (mm) traveled since the last update
 
 static char str[100];			// For debugging 
 
-static Boundary_t boundaries[100];
-static int num_boundaries = 0;
-static char boundary_enable = 1; //1 to respect boundaries, 0 to disable
-
 
 // Internal methods
 static double cur_ang_rad();
@@ -87,14 +82,8 @@ static int has_collided_right();
 static int has_collided();
 static void start_avoid();
 
-static void get_boundaries();
-static void add_boundary(double x, double y, double width, double height);
-static void add_boundary(ObjectInfo_t obj);
-char get_bound_flag();
-void set_bound_flag(char value);
 
-
-#pragma region Base_User_Functions
+// #pragma region Base_User_Functions
 
 /**
  * Initialize Movement
@@ -207,15 +196,15 @@ void move_block() {
 	move_update();
 	move_update();
 
-	while (!arrived()) {
+	while (move_state != MS_STOP) {
 		move_update();
 	}
 }
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Internal_Movement_Helpers
+// #pragma region Internal_Movement_Helpers
 /**
  * Straight line distance (mm) to the target
  */
@@ -464,10 +453,10 @@ static void halt() {
 	move_state = MS_STOP;
 }
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Avoid
+// #pragma region Avoid
 
 
 /**
@@ -482,8 +471,8 @@ static int handle_avoid() {
 		return 0;
 	};
 	
-	sprintf(str, "Handle Avoid - Avoid phase %d\r\n", avoid_phase);
-	uart_sendStr(str);
+	// sprintf(str, "Handle Avoid - Avoid phase %d\r\n", avoid_phase);
+	// uart_sendStr(str);
 	switch (avoid_phase) {
 		case AP_BACK:
 			move_backward(100);
@@ -607,59 +596,10 @@ static void start_avoid() {
 }
 
 
-#pragma endregion
-
-#pragma region Boundaries
-
-/**
- * Returns the current value of boundary_enable
- * @return boundary_enable
- */
-char get_bound_flag() {
-	return boundary_enable;
-}
-/**
- * Enables or disables boundary_enable
- * @param value
- */
-void set_bound_flag(char value) {
-	if(value == 0) boundary_enable = 0;
-	else boundary_enable = 1;
-}
-
-/**
- * Returns a boundary at a given index
- * @return Boundary_t at given index
- */
-Boundary_t get_boundary(int index) {
-	return boundaries[index];
-}
-/**
- * Adds boundary to the boundary array.  
- * @param x
- * @param y
- * @param width
- * @param height
- */
-void add_boundary(double x, double y, double width, double height) {
-	Boundary_t new_bound = {x, y, width, height};
-	boundaries[num_boundaries] = new_bound;
-	num_boundaries += 1;
-}
-/**
- * Adds boundary to the boundary array. Assumes a circular object. 
- * @param obj
- */
-void add_boundary(ObjectInfo_t obj) {
-	Boundary_t new_bound = {obj.pos.x, obj.pos.y, obj.len, obj.len};
-	boundaries[num_boundaries] = new_bound;
-	num_boundaries += 1;
-}
-
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region User_CTRL_Functions
+// #pragma region User_CTRL_Functions
 /**
  * Set Target Position and Angle
  * @param x
@@ -805,10 +745,10 @@ STATE move_get_state() {
 }
 
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Trig_Conversions
+// #pragma region Trig_Conversions
 
 /**
  * Current angle in radians
@@ -845,4 +785,4 @@ static double norm_ang(double angle) {
     return angle;
 }
 
-#pragma endregion
+// #pragma endregion

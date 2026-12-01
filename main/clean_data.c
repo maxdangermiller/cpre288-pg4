@@ -1,25 +1,33 @@
 #include "clean_data.h"
 
 static float normalize_distance(float distance, float range);
+static int isolated_jump(float before, float current, float after);
 static void remove_isolated_readings(SensorData_t samples[], int count);
 static void flatten_sections(SensorData_t samples[], int count, int use_ir);
+static void smooth_ping(SensorData_t samples[], int threshold);
+static void smooth_ir(SensorData_t samples[], int threshold);
 
-void clean_data(SensorData_t samples[], int count)
-{
-    int i;
 
-    if (samples == NULL || count <= 0) {
-        return;
-    }
+void clean_data(SensorData_t samples[], int count) {
+	int i = 0;
 
-    for (i = 0; i < count; ++i) {
-        samples[i].s_dist = normalize_distance(samples[i].s_dist, PING_RANGE);
-        samples[i].ir_dist = normalize_distance(samples[i].ir_dist, IR_RANGE);
-    }
+	// Step 1: Elimantie all data over 1m
+	for (i = 0; i < count; i++) {
+		if (samples[i].s_dist > PING_RANGE) {
+			samples[i].s_dist = PING_RANGE;
+		}
+		if (samples[i].ir_dist > IR_RANGE) {
+			samples[i].ir_dist = IR_RANGE;
+		}
+	}
 
-    remove_isolated_readings(samples, count);
-    flatten_sections(samples, count, 0);
-    flatten_sections(samples, count, 1);
+
+	// fix_outliers(sensor_data, SCAN_STEPS);
+
+	smooth_ping(samples, JUMP_THRESHOLD);
+	smooth_ir(samples, JUMP_THRESHOLD);
+
+	// smooth(sensor_data, SCAN_STEPS, JUMP_THRESHOLD);
 }
 
 static float normalize_distance(float distance, float range)
@@ -105,5 +113,77 @@ static void flatten_sections(SensorData_t samples[], int count, int use_ir)
         }
         start = end;
     }
+}
+
+/**
+ * @brief Smooth Ping Data
+ * 
+ * @param sensor_data 
+ * @param len 
+ * @param threshold 
+ */
+static void smooth_ping(SensorData_t samples[], int threshold) {
+
+	int start = DATA_START_POS;
+	int i, j;
+
+	float delta;
+	float tot, avg;
+	
+	for (i = start + 1; i < DATA_END_POS && i < SCAN_STEPS; i++) {
+
+		delta = fabsf(samples[i].s_dist - samples[start].s_dist);
+		
+		if (delta > threshold || i == DATA_END_POS - 1) {
+			tot = 0.0;
+			for (j = start; j < i; j++) {
+				tot += samples[j].s_dist;
+			}
+				
+			avg = tot / (float)(i - start);
+				
+			for (j = start; j < i; j++) {
+				samples[j].s_dist = avg;
+			}
+			
+			start = i;
+		}
+		i++;
+	}
+}
+
+/**
+ * Smooth IR
+ */
+static void smooth_ir(SensorData_t samples[], int threshold) {
+
+	int start = DATA_START_POS;
+	int i, j;
+
+	float delta;
+	float tot, avg;
+
+
+	for (i = start + 1; i < DATA_END_POS && i < SCAN_STEPS; i++) {
+
+		delta = fabsf(samples[i].ir_dist - samples[start].ir_dist);
+		
+		if ((delta > threshold && i - start > 1) || i == DATA_END_POS - 1) {
+			tot = 0.0;
+			for (j = start; j < i; j++) {
+				tot += samples[j].ir_dist;
+			}
+				
+			avg = tot / (float)(i - start);
+				
+			for (j = start; j < i; j++) {
+				samples[j].ir_dist = avg;
+			}
+			
+			start = i;
+		}
+		i++;
+	}
+	
 }
 

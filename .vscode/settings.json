@@ -1,4 +1,10 @@
 {
     "workbench.colorTheme": "Dark Modern",
-    "C_Cpp.default.compilerPath": "C:/cygwin64/bin/g++.exe"
+    "cSpell.words": [
+        "AFSEL",
+        "CYBOT",
+        "PORTB",
+        "RCGCGPIO",
+        "RCGCUART"
+    ]
 }
