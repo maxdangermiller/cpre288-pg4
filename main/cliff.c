@@ -2,9 +2,16 @@
 #include "lcd.h"
 #include "uart.h"
 #include "movement.h"
+#include <stdio.h>
+#include <math.h>
 
+// threshold for detecting black and while tape (holes and outside boundaries)
 #define BLACK_THRESHOLD 100
 #define WHITE_THRESHOLD 2600
+
+
+//array to format boundary info
+char str[100];
 
 bool cliff_detector(const oi_t *cyBot)
 {
@@ -85,4 +92,5 @@ void cliff_update()  {
             integer 2 if black
             x and y coordinates in relation to the cybot's staring location as the origin
     */ 
+
 }

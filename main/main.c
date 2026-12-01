@@ -47,6 +47,11 @@ int main(void) {
         }
         
         move_update();
+
+        while (1) {
+            // check for boundaries and record location
+            cliff_update(&cyBot);
+        }
         scan_update();
         
         if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
