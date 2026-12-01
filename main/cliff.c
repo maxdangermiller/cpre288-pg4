@@ -3,7 +3,7 @@
 #include "uart.h"
 
 #define BLACK_THRESHOLD 100
-#define WHITE_THRESHOLD 1200
+#define WHITE_THRESHOLD 1500
 
 bool cliff_detector(const oi_t *cyBot)
 {
