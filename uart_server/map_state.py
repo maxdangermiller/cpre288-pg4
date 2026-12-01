@@ -40,6 +40,16 @@ class MapState:
     borders: list[tuple[float, float]] = field(default_factory=list)
     destination: Pos | None = None
 
+    def clear_objects_ahead(self, bot) -> None:
+        # Remove objects that would reliably be scanned by a new scan
+        for obj in self.objects:
+            dist_bot_to_obj = math.hypot(bot.pos.x - obj.pos.x, bot.pos.y - obj.pos.y)
+            angle = math.degrees(math.atan2(bot.pos.x - obj.pos.x, bot.pos.y - obj.pos.y))
+            # if object is in the area
+            if dist_bot_to_obj < 650 and angle > -80 and angle < 80:
+                # remove obj
+                self.objects.remove(obj)
+            
 
     def add_objects(self, new_objects:list[ObjectInfo]) -> None:
         for obj in new_objects:
