@@ -43,11 +43,12 @@ class MapState:
     def clear_objects_ahead(self, bot) -> None:
         # Remove objects that would reliably be scanned by a new scan
         for obj in self.objects:
-            dist_bot_to_obj = math.hypot(bot.pos.x - obj.pos.x, bot.pos.y - obj.pos.y)
-            angle = math.degrees(math.atan2(bot.pos.x - obj.pos.x, bot.pos.y - obj.pos.y))
+            dist_bot_to_obj = math.hypot(bot.x - obj.pos.x, bot.y - obj.pos.y)
+            angle = math.degrees(math.atan2(obj.pos.y - bot.y, obj.pos.x - bot.x))
             # if object is in the area
-            if dist_bot_to_obj < 650 and angle > -80 and angle < 80:
-                # remove obj
+            if (dist_bot_to_obj < 700 and angle > (bot.a)-60 and angle < (bot.a)+60) or dist_bot_to_obj < 100:
+                # remove obj print(f"{var}")
+                # print("Removing object at " f"{obj.pos.x}" ", " f"{obj.pos.y}")
                 self.objects.remove(obj)
             
 
