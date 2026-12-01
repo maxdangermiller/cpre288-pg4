@@ -2,11 +2,11 @@
 #include "lcd.h"
 #include "uart.h"
 
-// CHANGE THESE VALUES AFTER TESTING YOUR SENSOR READINGS
-#define BLACK_THRESHOLD 1000
-#define WHITE_THRESHOLD 3200
+#define BLACK_THRESHOLD 100
+#define WHITE_THRESHOLD 1200
 
-bool cliff_detector(const oi_t *cyBot) {
+bool cliff_detector(const oi_t *cyBot)
+{
 
     return (cyBot->cliffLeftSignal < BLACK_THRESHOLD ||
             cyBot->cliffLeftSignal > WHITE_THRESHOLD ||
@@ -20,7 +20,8 @@ bool cliff_detector(const oi_t *cyBot) {
             cyBot->cliffRightSignal < BLACK_THRESHOLD ||
             cyBot->cliffRightSignal > WHITE_THRESHOLD);
 }
-void cliff_print(const oi_t *cyBot) {
+void cliff_print(const oi_t *cyBot)
+{
     char str[100];
 
     // print the raw signal then the flag for each sensor
@@ -37,10 +38,40 @@ void cliff_print(const oi_t *cyBot) {
     uart_sendStr(str);
 }
 
-void cliff_print_lcd(const oi_t *cyBot) {
-    lcd_printf("L: %d\nFL: %d\nFR: %d\nR: %d",
+void cliff_print_lcd(const oi_t *cyBot)
+{
+    /*
+   
+    lcd_printf("L: %u\nFL: %u\nFR: %u\nR: %u",
                (unsigned int)cyBot->cliffLeftSignal,
                (unsigned int)cyBot->cliffFrontLeftSignal,
                (unsigned int)cyBot->cliffFrontRightSignal,
                (unsigned int)cyBot->cliffRightSignal);
+    */
+
+    // Check for black tape (hole)
+    if (cyBot->cliffLeftSignal < BLACK_THRESHOLD ||
+        cyBot->cliffFrontLeftSignal < BLACK_THRESHOLD ||
+        cyBot->cliffFrontRightSignal < BLACK_THRESHOLD ||
+        cyBot->cliffRightSignal < BLACK_THRESHOLD)
+    {
+    
+        lcd_printf("HOLE DETECTED!\nBlack tape");
+    }
+    
+    // Check for white tape (boundary)
+    else if (cyBot->cliffLeftSignal > WHITE_THRESHOLD ||
+            cyBot->cliffFrontLeftSignal > WHITE_THRESHOLD ||
+            cyBot->cliffFrontRightSignal > WHITE_THRESHOLD ||
+            cyBot->cliffRightSignal > WHITE_THRESHOLD)
+    {
+    
+        lcd_printf("BOUNDARY!\nWhite tape");
+    }
+    
+    // No tape detected
+    else
+    {
+        lcd_printf("No tape detected");
+    }
 }
