@@ -2,11 +2,24 @@
 #include "lcd.h"
 #include "uart.h"
 
-bool cliff_detector(const oi_t *cyBot) {
-    return cyBot->cliffLeft || cyBot->cliffFrontLeft ||
-           cyBot->cliffFrontRight || cyBot->cliffRight;
-}
+// CHANGE THESE VALUES AFTER TESTING YOUR SENSOR READINGS
+#define BLACK_THRESHOLD 1000
+#define WHITE_THRESHOLD 3200
 
+bool cliff_detector(const oi_t *cyBot) {
+
+    return (cyBot->cliffLeftSignal < BLACK_THRESHOLD ||
+            cyBot->cliffLeftSignal > WHITE_THRESHOLD ||
+
+            cyBot->cliffFrontLeftSignal < BLACK_THRESHOLD ||
+            cyBot->cliffFrontLeftSignal > WHITE_THRESHOLD ||
+
+            cyBot->cliffFrontRightSignal < BLACK_THRESHOLD ||
+            cyBot->cliffFrontRightSignal > WHITE_THRESHOLD ||
+
+            cyBot->cliffRightSignal < BLACK_THRESHOLD ||
+            cyBot->cliffRightSignal > WHITE_THRESHOLD);
+}
 void cliff_print(const oi_t *cyBot) {
     char str[100];
 
