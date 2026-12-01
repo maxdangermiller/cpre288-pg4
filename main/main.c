@@ -17,7 +17,7 @@ static oi_t *cyBot;
 static int running;
 static UART_Msg_t cmd;
 
-static ScanMode_t last_mode;
+static ScanMode_t last_mode = SCAN_NONE;
 
 
 // Interrupt Vars
@@ -45,13 +45,14 @@ int main(void) {
             last_mode = scan_get_mode();
             scan_start(SCAN_NONE);
         }
-        else if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
+        
+        move_update();
+        scan_update();
+        
+        if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
             scan_start(last_mode);
             last_mode = SCAN_NONE;
         }
-
-        move_update();
-        scan_update();
 
         if (uart_update()) {
             cmd = uart_read();
@@ -80,13 +81,13 @@ static void handle_commands() {
             // scan_arround();
             break;
 
-        // Move Relitive
+        // Move Relative
         case UART_CMD_MV_REL:
             move_forward(cmd.val1);
             uart_sendResp(0x80 | cmd.cmd, 0x00);
             break;
 
-        // Turn Relitive
+        // Turn Relative
         case UART_CMD_TN_REL:
             move_turn_rel(cmd.val1);
             uart_sendResp(0x80 | cmd.cmd, 0x00);

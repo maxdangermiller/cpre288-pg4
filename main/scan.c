@@ -34,7 +34,7 @@ static float get_linear_size(SensorDataSection_t *data_section);
 
 
 /**
- * @brief Initize IR, Ping, and servo for scanning
+ * @brief Initialize IR, Ping, and servo for scanning
  */
 void scan_init() {
 	adc_init();
@@ -294,7 +294,7 @@ static void send_o_table() {
 
 /**
  * Read Location
- * @brief Moves the servo to a location and writes the IR and Ping distnaces to data param
+ * @brief Moves the servo to a location and writes the IR and Ping distances to data param
  */
 static void read_loc() {
 	float angle = cur_index * SCAN_RESOLUTION + MIN_ANGLE;
@@ -320,8 +320,8 @@ static void convert_obj(ObjectInfo_t *object) {
 	double ds = object->s_dist;
 
 	
-	// double xd = ds * cos(as);				// Find the relitive x position from the sensor
-	// double yd = ds * sin(as);				// Find the relitive y position from the sensor
+	// double xd = ds * cos(as);				// Find the relative x position from the sensor
+	// double yd = ds * sin(as);				// Find the relative y position from the sensor
 
 	// Find the corrected angle from the center of the bot
 	double ac = atan( ( ds * sin(as) ) / ( ds * cos(as) + CYBOT_S_DELTA ) ) * RAD_DEG;
@@ -339,7 +339,7 @@ static void convert_obj(ObjectInfo_t *object) {
 	obj_pos.y = cur_pos.y + 10.0 * dc * sin((cur_pos.a + ac) * DEG_RAD);
 	obj_pos.a = 0.0;
 
-	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrents
+	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrants
 	object->mp = (float)(ac + 90.0);
 	object->ir_dist = dc;
 	object->pos = obj_pos;

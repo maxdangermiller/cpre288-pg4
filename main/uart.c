@@ -38,14 +38,14 @@ static void uart_decode();
 static void encode_object(ObjectInfo_t obj, char arr[], int index);
 
 /**
- * @brief Initilises UART functionality
+ * @brief Initialises UART functionality
  */
 void uart_init(void){
 	// Reset state vars
 	raw_cmd_index = 0;
 	expected_bytes = 0;
 	
-	//Turn on PORTB system clock
+	//Turn on PORT B system clock
 	// See: https://class.ece.iastate.edu/cpre288/resources/docs/Tiva_TM4C123GH6PM_datasheet.pdf#page=340
 	SYSCTL_RCGCGPIO_R |= 0b000010;
 	timer_waitMillis(1);
@@ -283,10 +283,10 @@ static char receive(void) {
 
 	byte = (char)(UART1_DR_R & 0xFF);
 
-	// If we should be reciving a command, then read in the frame
+	// If we should be receiving a command, then read in the frame
 	// If it's not a valid command id, then return 0
 	if (raw_cmd_index == 0 && !read_cmd_frame(&byte)) {
-		printf("Command was invalide %02X\n", byte);
+		printf("Command was invalid %02X\n", byte);
 		return 0;
 	}
 
