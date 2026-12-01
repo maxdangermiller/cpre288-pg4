@@ -1,6 +1,7 @@
 #include "cliff.h"
 #include "lcd.h"
 #include "uart.h"
+#include "movement.h"
 
 #define BLACK_THRESHOLD 100
 #define WHITE_THRESHOLD 2600

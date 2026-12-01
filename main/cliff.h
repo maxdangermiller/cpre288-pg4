@@ -12,4 +12,7 @@ bool cliff_detector(const oi_t *cyBot);
 // show one cliff flag per line on the lcd
 void cliff_print_lcd(const oi_t *cyBot);
 
+// detects cliff boundaries, records type, records current CyBot coords
+void cliff_update(const oi_t *cyBot); 
+
 #endif

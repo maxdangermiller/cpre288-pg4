@@ -41,7 +41,7 @@
  * change: Change in position between updates
  * saved_pos: Saved target position while avoiding
  */
-static Pos_t cur_pos, tar_pos, change, saved_pos;
+static Pos_t , tar_pos, change, saved_pos;
 
 static STATE move_state;
 static AvoidState_t avoid_state;
