@@ -4,6 +4,7 @@
  * @author Max Miller, Miles Davis, Sarah Bui, Catherine Cave
  */
 
+<<<<<<< HEAD
  #include "cliff.h"
  #include "lcd.h"
  #include "open_interface.h"
@@ -83,11 +84,14 @@
 //         cliff_print(cybot);
 //     }
 // }
+=======
+>>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
 #include "cliff.h"
 #include "lcd.h"
 #include "open_interface.h"
 #include "Timer.h"
 
+<<<<<<< HEAD
 int main(void) {
     oi_t* cybot;
 
@@ -108,4 +112,30 @@ int main(void) {
         // Print raw infrared readings to UART
         cliff_print_lcd(cybot);
     }
+=======
+int main(void)
+{
+	oi_t *cybot;
+
+	cybot = oi_alloc();
+	oi_init(cybot);
+
+	timer_init();
+	lcd_init();
+
+	lcd_printf("Cliff test\nWaiting for base");
+
+	oi_init(cybot);
+	oi_setWheels(0, 0);
+
+	while (1)
+	{
+
+		// Update sensor readings
+		oi_update(cybot);
+
+		cliff_print_lcd(cybot);
+		
+	}
+>>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
 }

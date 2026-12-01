@@ -144,6 +144,7 @@ void scan_uart_send() {
 	uart_sendStr("**Raw noisy sensor data**\r\n");
     send_d_table();
 
+<<<<<<< HEAD
 	scan_clean();
 }
 
@@ -172,6 +173,27 @@ void scan_uart_send() {
     uart_sendStr(str);
 }
 
+=======
+	clean_data(sensor_data, SCAN_STEPS);
+    
+    // Send Cleaned Sensor Data
+    uart_sendStr("** Cleaned data **\r\n");
+    send_d_table();
+    
+    // Determine Object count
+    scan_find_objs();
+    
+    // Send the object table to PuTTy
+    send_o_table();
+    
+    int smallest_index = scan_get_smallest();
+    sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
+    uart_sendStr(str);
+}
+
+
+/* -------------------- Internal Methods -------------------- */
+>>>>>>> 1d9938a0a9776a41edfad649efa5f963e4306476
 
 /* -------------------- Internal Methods -------------------- */
 
