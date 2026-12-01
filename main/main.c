@@ -62,7 +62,7 @@
 int main(void) {
     oi_t* cybot;
 
-    oi_alloc(cybot);
+    cybot = oi_alloc();
     oi_init(cybot);
 
     timer_init();
@@ -77,6 +77,6 @@ int main(void) {
         oi_update(cybot);
 
         // Print raw infrared readings to UART
-        cliff_print(cybot);
+        cliff_print_lcd(cybot);
     }
 }
