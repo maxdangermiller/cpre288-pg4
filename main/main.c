@@ -17,6 +17,8 @@ static oi_t *cyBot;
 static int running;
 static UART_Msg_t cmd;
 
+static ScanMode_t last_mode;
+
 
 // Interrupt Vars
 extern volatile char uart_flag;
@@ -39,6 +41,15 @@ int main(void) {
     lcd_printf("FINAL PROJECT\nPG4\n\nREADY");
 
     while (running) {
+        if (move_get_state() != MS_STOP && scan_get_mode() != SCAN_NONE) {
+            last_mode = scan_get_mode();
+            scan_start(SCAN_NONE);
+        }
+        else if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
+            scan_start(last_mode);
+            last_mode = SCAN_NONE;
+        }
+
         move_update();
         scan_update();
 

@@ -73,5 +73,6 @@ void scan_block();
 void scan_arround();
 void scan_ahead(double *dist_ahead, int use_IR);
 void scan_uart_send();
+ScanMode_t scan_get_mode();
 
 #endif

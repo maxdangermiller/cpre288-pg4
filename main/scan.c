@@ -76,7 +76,7 @@ int scan_update() {
 		scan_find_objs();
 		lcd_printf("OBJECTS: %d", obj_count);
 		uart_sendAutoScan(objects, obj_count);
-		
+
 		cur_index = 0;
 
 	}
@@ -165,6 +165,10 @@ void scan_uart_send() {
 	scan_find_objs();
 	lcd_printf("OBJECTS: %d", obj_count);
 	uart_sendObjs(objects, obj_count);
+}
+
+ScanMode_t scan_get_mode() {
+	return scan_mode;
 }
 
 
