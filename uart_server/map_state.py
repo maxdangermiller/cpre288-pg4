@@ -42,6 +42,8 @@ class MapState:
 
     def clear_objects_ahead(self, bot) -> None:
         # Remove objects that would reliably be scanned by a new scan
+        # This likely won't remove all objects in the scan path of the CyBot, but will remove the ones we can be reasonably certain it will scan again
+        # Then the updated scan will give more accurate data on the objects
         for obj in self.objects:
             dist_bot_to_obj = math.hypot(bot.x - obj.pos.x, bot.y - obj.pos.y)
             angle = math.degrees(math.atan2(obj.pos.y - bot.y, obj.pos.x - bot.x))
