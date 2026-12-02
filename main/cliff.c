@@ -93,6 +93,9 @@ void cliff_update()  {
 	if (!state) 
 		return;
 
+	move_abort();
+	move_backward(20);
+
 	// If the cliff is on the left sensor
 	if (state & CLIFF_LEFT_BM) {
 		uart_sendBorder((state & CLIFF_LEFT_BM) >> CLIFF_LEFT_SHIFT, get_border_pos(0x00));

@@ -459,6 +459,7 @@ static int handle_avoid() {
 
 	if (bump && avoid_state == AS_NONE) {
 		avoid_state = AS_AVOID;
+		move_abort();
 		move_backward(20);
 
 
