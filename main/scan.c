@@ -125,7 +125,7 @@ void scan_arround() {
  * Do scan on CyBot for only the angle directly ahead and return the sound data
  * @param sensor_data
  */
-void scan_ahead(double *dist_ahead, int use_IR) {
+void scan_ahead(double *dist_ahead) {
 
 	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);
 

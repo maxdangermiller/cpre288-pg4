@@ -194,6 +194,8 @@ void move_block() {
 
 	while (move_state != MS_STOP) {
 		move_update();
+		move_update();
+		move_update();
 	}
 }
 
