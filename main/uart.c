@@ -158,6 +158,22 @@ void uart_sendPos(Pos_t pos) {
 
 
 /**
+ * @brief UART Send Distance in Front
+ *
+ * @param dist distance (mm) from the front of the CyBot to the first object ahead
+ */
+void uart_sendDist(float dist) {
+	// Write the command and status bytes
+	send_byte(0x89);
+	send_byte(0x00);
+
+	char arr[4];
+	float_to_bytes(dist, arr, 0);
+	send_bytes(arr, 4);
+}
+
+
+/**
  * @brief UART Send Scan Objects
  * 
  * @param objs 

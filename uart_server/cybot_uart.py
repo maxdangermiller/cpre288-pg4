@@ -61,8 +61,8 @@ class CybotUART:
     def handle_msg(self, msg:tuple):
         cmdId = msg[0]
 
-        # Updates (0x10 - 0x13): hand to the conductor, then acknowledge right away
-        if 0x10 <= cmdId <= 0x13:
+        # Updates (0x10 - 0x14): hand to the conductor, then acknowledge right away
+        if 0x10 <= cmdId <= 0x14:
             self.updates.put(msg)
             self.__send_bytes(CyBotComms.encode_ack(cmdId))
             return

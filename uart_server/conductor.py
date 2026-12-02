@@ -3,16 +3,17 @@ from collections.abc import Callable
 import math
 import tkinter as tk
 from matplotlib.patches import Circle
+from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from cybot_uart import CybotUART
 from comm_types import Pos
 from comms import CyBotComms, STATUS_FAILED
-from map_state import MapState, CYBOT_RADIUS_MM
+from map_state import MapState, CYBOT_RADIUS_MM, SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM, NOT_SCANNED, FULLY_SCANNED
 
-CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
-# CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
+# CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
+CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
 
 # The testing area is 417cm x 202cm, and the CyBot can start anywhere in it facing any direction
 MAP_X_MIN = -4200
@@ -31,8 +32,26 @@ MAX_TURN_DEG = 180
 MIN_MOVE_MM = 1
 MAX_MOVE_MM = 4000
 
+# Zoom levels for the map, each step doubles or halves how much it's zoomed in (1 shows the whole map)
+MIN_ZOOM = 1
+MAX_ZOOM = 16
+ZOOM_STEP = 2
+
 # How often to check for new messages from the CyBot
 TICK_MS = 100
+
+# How long a blocked path and what it would have hit stay on the map
+COLLISION_DISPLAY_MS = 2000
+
+# Scanned-area colors, in order NOT_SCANNED, LARGE_OBJECTS_ONLY, FULLY_SCANNED (not scanned is see-through)
+SCANNED_AREA_COLORS = ListedColormap([
+    (1.0, 1.0, 1.0, 0.0),		# Not scanned
+    (1.0, 0.85, 0.3, 0.35),		# Large objects only (yellow)
+    (0.3, 0.8, 0.4, 0.35)		# Fully scanned (green)
+])
+
+# Markers for something close in front from Ping Ahead (teal, to stand apart from the orange bump markers)
+PING_COLOR = "#00A0C0"
 
 BORDER_TYPE_COLORS = {
     0x01: "#620000",    # Black
@@ -52,6 +71,14 @@ class ConductorUI:
 
         self.state = MapState()
 
+        # How far the map is zoomed in on the CyBot (1 shows the whole map)
+        self.zoom = MIN_ZOOM
+
+        # The last path that was blocked and the obstacles it would have hit, shown briefly on the map
+        self.blocked_path: tuple[float, float, float, float] | None = None
+        self.collisions: list[tuple[float, float, float]] = []
+        self.collision_timer: str | None = None
+
         self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
 
@@ -64,10 +91,13 @@ class ConductorUI:
         self.ax = self.dataPlot.figure.add_subplot(111)
         
         self.dataPlot.mpl_connect("button_press_event", self.on_mapClick)
+        self.dataPlot.mpl_connect("scroll_event", self.on_mapScroll)
+        self.dataPlot.mpl_connect("resize_event", self.on_mapResize)
         
 
         self.__update_plot()
-        self.dataPlot.get_tk_widget().place(x=330, y=130, width=650, height=550)
+        # Fill the space right of and below the controls, keeping a 20px margin, and grow with the window
+        self.dataPlot.get_tk_widget().place(x=330, y=130, width=-350, height=-150, relwidth=1, relheight=1)
 
         # Call the button setup helper
         self.__setup_btns()
@@ -83,6 +113,8 @@ class ConductorUI:
         # Configure UI Root
         self.root.title("Main")
         self.root.geometry("1000x700")
+        # The controls are placed for a 1000x700 window, so don't let it get smaller than that
+        self.root.minsize(1000, 700)
         self.root.update_idletasks()
         self.root.geometry(
             f"+{(self.root.winfo_screenwidth() - 1000) // 2}"
@@ -132,8 +164,17 @@ class ConductorUI:
         self.homeBtn.place(x=195, y=430, width=110, height=40)
 
         # Move to object button
-        self.objMoveBtn = tk.Button(self.root, text="Move To Object", command=self.on_objMoveBtn)
-        self.objMoveBtn.place(x=115, y=490, width=110, height=40)
+        self.pingBtn = tk.Button(self.root, text="Ping Ahead", command=self.on_pingBtn)
+        self.pingBtn.place(x=115, y=490, width=110, height=40)
+
+        # Zoom buttons, zooming in keeps the CyBot in the middle of the map
+        self.zoomInBtn = tk.Button(self.root, text="+", command=self.on_zoomInBtn)
+        self.zoomInBtn.place(x=900, y=80, width=35, height=30)
+        self.bind_key("=", self.on_zoomInBtn)
+
+        self.zoomOutBtn = tk.Button(self.root, text="−", command=self.on_zoomOutBtn)
+        self.zoomOutBtn.place(x=945, y=80, width=35, height=30)
+        self.bind_key("-", self.on_zoomOutBtn)
 
     def __setup_fields(self):
         # Create a variable text for the mode label
@@ -224,6 +265,9 @@ class ConductorUI:
         if step_mm is None:
             return
 
+        if not self.move_is_clear(step_mm):
+            return
+
         self.send_manual(CyBotComms.encode_move_relative(step_mm))
 
     def on_leftBtn(self, *args):
@@ -236,6 +280,9 @@ class ConductorUI:
     def on_backBtn(self, *args):
         step_mm = self.get_step_mm()
         if step_mm is None:
+            return
+
+        if not self.move_is_clear(-step_mm):
             return
 
         self.send_manual(CyBotComms.encode_move_relative(-step_mm))
@@ -261,13 +308,34 @@ class ConductorUI:
 
     def on_homeBtn(self):
         # TODO: Python should plan the route home and only send 0x04 for the final leg (needs pathfinding)
+        if not self.path_is_clear(0, 0):
+            return
+
         if self.send_manual(CyBotComms.encode_return_home()):
             self.state.destination = Pos(0, 0, 0)
             self.__update_plot()
 
-    def on_objMoveBtn(self):
-        # TODO: Needs target detection and pathfinding
-        self.statusState.set("Move To Object isn't implemented yet")
+    def on_pingBtn(self):
+        # One ping straight ahead, the reply has the distance to the first object in front of the CyBot
+        self.send_manual(CyBotComms.encode_get_distance())
+
+    def on_zoomInBtn(self, *args):
+        self.set_zoom(self.zoom * ZOOM_STEP)
+
+    def on_zoomOutBtn(self, *args):
+        self.set_zoom(self.zoom // ZOOM_STEP)
+
+    def on_mapScroll(self, event:MouseEvent) -> None:
+        # Scrolling up zooms in, scrolling down zooms out
+        if event.button == "up":
+            self.on_zoomInBtn()
+        elif event.button == "down":
+            self.on_zoomOutBtn()
+
+    def on_mapResize(self, *args) -> None:
+        # A zoomed-in map has to be refit to the new plot area
+        if self.zoom != MIN_ZOOM:
+            self.__update_plot()
 
     def on_mapClick(self, event:MouseEvent) -> None:
         # Only left clicks inside the map count
@@ -342,6 +410,45 @@ class ConductorUI:
 
         return step_mm
 
+    def path_is_clear(self, end_x:float, end_y:float) -> bool:
+        # The CyBot drives in a straight line from where it is now, so check that line against what we've found
+        pose = self.state.pose
+        collisions = self.state.find_path_collisions(pose.x, pose.y, end_x, end_y)
+
+        if len(collisions) > 0:
+            self.statusState.set("That path would hit a known object")
+            self.show_collisions((pose.x, pose.y, end_x, end_y), collisions)
+            return False
+
+        return True
+
+    def show_collisions(self, path:tuple[float, float, float, float], collisions:list[tuple[float, float, float]]) -> None:
+        self.blocked_path = path
+        self.collisions = collisions
+        self.__update_plot()
+
+        # A new blocked path restarts the timer instead of being cleared early by the old one
+        if self.collision_timer is not None:
+            self.root.after_cancel(self.collision_timer)
+
+        self.collision_timer = self.root.after(COLLISION_DISPLAY_MS, self.clear_collisions)
+
+    def clear_collisions(self) -> None:
+        self.blocked_path = None
+        self.collisions = []
+        self.collision_timer = None
+        self.__update_plot()
+
+    def move_is_clear(self, distance_mm:int) -> bool:
+        # A relative move goes straight along the current heading (negative distances back up)
+        pose = self.state.pose
+        heading = math.radians(pose.a)
+
+        end_x = pose.x + distance_mm * math.cos(heading)
+        end_y = pose.y + distance_mm * math.sin(heading)
+
+        return self.path_is_clear(end_x, end_y)
+
     def read_number(self, text_var:tk.StringVar, name:str) -> float | None:
         # Read a number from a text field, or say why it can't be used
         try:
@@ -357,6 +464,9 @@ class ConductorUI:
             
         # Keep headings between 0 and 360, like the CyBot reports them
         destination = Pos(x, y, heading % 360)
+
+        if not self.path_is_clear(x, y):
+            return
 
         # TODO: Once pathfinding exists, plan a route here and send each leg as its own Move To
         # The pose isn't changed here, it comes from the CyBot's updates as it moves
@@ -402,11 +512,22 @@ class ConductorUI:
                 self.state.clear_objects_ahead(self.state.pose)
                 self.state.add_objects(objs)
 
+                # Every object knows where the sweep was done from, with none, the CyBot hasn't moved since
+                if len(objs) > 0:
+                    self.state.add_scan(objs[0].scan_pos)
+                else:
+                    self.state.add_scan(self.state.pose)
+
             # [0x13] [Border X] [Border Y]
             elif cmdId == 0x13:
                 _, border_type, border_x, border_y = msg
                 print(msg)
                 self.state.add_border(border_type, border_x, border_y)
+
+            # [0x14] [Length] [String]
+            elif cmdId == 0x14:
+                _, string = msg
+                self.statusState.set(f"CyBot: {string}")
 
         return changed
 
@@ -460,6 +581,8 @@ class ConductorUI:
             # [0x89] [Status] [Distance in mm]
             elif cmdId == 0x89:
                 self.statusState.set(f"Distance in front: {msg[2]:.0f} mm")
+                self.state.set_ping(msg[2], self.state.pose)
+                changed = True
 
         return changed
 
@@ -468,6 +591,18 @@ class ConductorUI:
 
     def __update_plot(self):
         self.ax.clear()
+
+        # Where we've scanned, under everything else (origin='lower' puts row 0 at the bottom, like y)
+        self.ax.imshow(
+            self.state.scanned_area,
+            cmap=SCANNED_AREA_COLORS,
+            vmin=NOT_SCANNED,
+            vmax=FULLY_SCANNED,
+            origin='lower',
+            extent=(SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM, SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM),
+            interpolation='nearest',
+            zorder=0
+        )
 
         # Border points
         for border_type, border_x, border_y in self.state.borders:
@@ -480,6 +615,10 @@ class ConductorUI:
         # Obstacles we only know about from bumping into them
         for bump in self.state.bump_obstacles:
             self.ax.add_patch(Circle((bump.x, bump.y), radius=bump.radius, color="#E08000", fill=True, zorder=10))
+
+        # Something close in front from the latest Ping Ahead, mostly see-through since it's only a reading
+        for marker in self.state.ping_markers:
+            self.ax.add_patch(Circle((marker.x, marker.y), radius=marker.radius, color=PING_COLOR, alpha=0.25, fill=True, zorder=9))
 
         # CyBot, with a line showing which way it's facing
         pose = self.state.pose
@@ -496,16 +635,55 @@ class ConductorUI:
             self.ax.plot([pose.x, dest.x], [pose.y, dest.y], linestyle='--', color="#3B0590", linewidth=1, zorder=15)
             self.ax.plot(dest.x, dest.y, marker='*', color="#3B0590", markersize=12, zorder=15)
 
-        # Keep the map's size and orientation fixed while the CyBot moves
+        # A path that was just blocked, and a ring around each obstacle it would have hit
+        if self.blocked_path is not None:
+            start_x, start_y, end_x, end_y = self.blocked_path
+            self.ax.plot([start_x, end_x], [start_y, end_y], linestyle='--', color="#FF0000", linewidth=2, zorder=25)
+
+            for obstacle_x, obstacle_y, obstacle_radius in self.collisions:
+                # The ring is where the CyBot's center can't go, so it's big enough to see when zoomed out
+                ring_radius = obstacle_radius + CYBOT_RADIUS_MM
+                self.ax.add_patch(Circle((obstacle_x, obstacle_y), radius=ring_radius, color="#FF0000", fill=False, linewidth=2, zorder=25))
+
+        # Zoomed all the way out, show the whole map
+        if self.zoom == MIN_ZOOM:
+            self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
+            self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
+
+        # Zoomed in, keep the CyBot in the middle and fill the whole plot area
+        else:
+            # The zoom sets how much of the map fits across the shorter side
+            half_side = (MAP_X_MAX - MAP_X_MIN) / 2 / self.zoom
+
+            # Let the plot area take up all the space for now, then measure it
+            self.ax.set_aspect('auto')
+            self.ax.set_xlim(pose.x - half_side, pose.x + half_side)
+            self.ax.set_ylim(pose.y - half_side, pose.y + half_side)
+
+            self.dataPlot.figure.get_layout_engine().execute(self.dataPlot.figure) # type: ignore
+            plot_area = self.ax.get_window_extent()
+
+            # The longer side shows more of the map so it fills the space at the same scale
+            shorter_side_px = min(plot_area.width, plot_area.height)
+            half_width = half_side * plot_area.width / shorter_side_px
+            half_height = half_side * plot_area.height / shorter_side_px
+
+            self.ax.set_xlim(pose.x - half_width, pose.x + half_width)
+            self.ax.set_ylim(pose.y - half_height, pose.y + half_height)
+
+        # Keep the map's orientation fixed while the CyBot moves, and circles round
         self.ax.set_aspect('equal')
-        self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
-        self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
 
         self.dataPlot.draw()
 
 
     # Helpers
-    
+
+    def set_zoom(self, zoom:int) -> None:
+        # Stay between showing the whole map and the closest zoom
+        self.zoom = max(MIN_ZOOM, min(MAX_ZOOM, zoom))
+        self.__update_plot()
+
     def bind_key(self, key:str, handler:Callable) -> None:
         # Key presses in a text field are typing, not driving
         def on_key(event):

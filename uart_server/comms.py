@@ -12,6 +12,7 @@ HEADER_SIZES = {
     0x11:	13,		# Auto Move Update
     0x12:	3,		# Auto Scan Update		[ID] [Count]
     0x13:	10,		# Border Detected
+    0x14:	3,		# String Message		[ID] [Length]
     0x81:	2,		# Move Relative reply	[ID] [Status]
     0x82:	2,		# Turn Relative reply
     0x83:	2,		# Move To reply
@@ -59,6 +60,11 @@ class CyBotComms:
         if cmdId == 0x12:
             count = struct.unpack('<H', msg[1:3])[0]
             return 3 + ObjectInfo.size() * count
+
+        # [0x14] [Length (2 bytes)] [String]
+        if cmdId == 0x14:
+            length = struct.unpack('<H', msg[1:3])[0]
+            return 3 + length
 
         # [0x85] [Status] [X] [Y] [HEADING]
         if cmdId == 0x85:
@@ -144,6 +150,7 @@ class CyBotComms:
                 string += chr(cmd[i+3])
 
             print(f"Received String from CyBot -> {string}")
+            return cmdId, string
 
         # [0x81 - 0x84, 0x86] [Status]
         if cmdId in (0x81, 0x82, 0x83, 0x84, 0x86):
