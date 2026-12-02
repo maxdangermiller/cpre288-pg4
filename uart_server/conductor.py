@@ -31,6 +31,11 @@ MAX_TURN_DEG = 180
 MIN_MOVE_MM = 1
 MAX_MOVE_MM = 4000
 
+# Zoom levels for the map, each step doubles or halves how much it's zoomed in (1 shows the whole map)
+MIN_ZOOM = 1
+MAX_ZOOM = 16
+ZOOM_STEP = 2
+
 # How often to check for new messages from the CyBot
 TICK_MS = 100
 
@@ -52,6 +57,9 @@ class ConductorUI:
 
         self.state = MapState()
 
+        # How far the map is zoomed in on the CyBot (1 shows the whole map)
+        self.zoom = MIN_ZOOM
+
         self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
 
@@ -64,6 +72,8 @@ class ConductorUI:
         self.ax = self.dataPlot.figure.add_subplot(111)
         
         self.dataPlot.mpl_connect("button_press_event", self.on_mapClick)
+        self.dataPlot.mpl_connect("scroll_event", self.on_mapScroll)
+        self.dataPlot.mpl_connect("resize_event", self.on_mapResize)
         
 
         self.__update_plot()
@@ -137,6 +147,15 @@ class ConductorUI:
         # Move to object button
         self.objMoveBtn = tk.Button(self.root, text="Move To Object", command=self.on_objMoveBtn)
         self.objMoveBtn.place(x=115, y=490, width=110, height=40)
+
+        # Zoom buttons, zooming in keeps the CyBot in the middle of the map
+        self.zoomInBtn = tk.Button(self.root, text="+", command=self.on_zoomInBtn)
+        self.zoomInBtn.place(x=900, y=80, width=35, height=30)
+        self.bind_key("=", self.on_zoomInBtn)
+
+        self.zoomOutBtn = tk.Button(self.root, text="−", command=self.on_zoomOutBtn)
+        self.zoomOutBtn.place(x=945, y=80, width=35, height=30)
+        self.bind_key("-", self.on_zoomOutBtn)
 
     def __setup_fields(self):
         # Create a variable text for the mode label
@@ -271,6 +290,24 @@ class ConductorUI:
     def on_objMoveBtn(self):
         # TODO: Needs target detection and pathfinding
         self.statusState.set("Move To Object isn't implemented yet")
+
+    def on_zoomInBtn(self, *args):
+        self.set_zoom(self.zoom * ZOOM_STEP)
+
+    def on_zoomOutBtn(self, *args):
+        self.set_zoom(self.zoom // ZOOM_STEP)
+
+    def on_mapScroll(self, event:MouseEvent) -> None:
+        # Scrolling up zooms in, scrolling down zooms out
+        if event.button == "up":
+            self.on_zoomInBtn()
+        elif event.button == "down":
+            self.on_zoomOutBtn()
+
+    def on_mapResize(self, *args) -> None:
+        # A zoomed-in map has to be refit to the new plot area
+        if self.zoom != MIN_ZOOM:
+            self.__update_plot()
 
     def on_mapClick(self, event:MouseEvent) -> None:
         # Only left clicks inside the map count
@@ -504,16 +541,45 @@ class ConductorUI:
             self.ax.plot([pose.x, dest.x], [pose.y, dest.y], linestyle='--', color="#3B0590", linewidth=1, zorder=15)
             self.ax.plot(dest.x, dest.y, marker='*', color="#3B0590", markersize=12, zorder=15)
 
-        # Keep the map's size and orientation fixed while the CyBot moves
+        # Zoomed all the way out, show the whole map
+        if self.zoom == MIN_ZOOM:
+            self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
+            self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
+
+        # Zoomed in, keep the CyBot in the middle and fill the whole plot area
+        else:
+            # The zoom sets how much of the map fits across the shorter side
+            half_side = (MAP_X_MAX - MAP_X_MIN) / 2 / self.zoom
+
+            # Let the plot area take up all the space for now, then measure it
+            self.ax.set_aspect('auto')
+            self.ax.set_xlim(pose.x - half_side, pose.x + half_side)
+            self.ax.set_ylim(pose.y - half_side, pose.y + half_side)
+
+            self.dataPlot.figure.get_layout_engine().execute(self.dataPlot.figure) # type: ignore
+            plot_area = self.ax.get_window_extent()
+
+            # The longer side shows more of the map so it fills the space at the same scale
+            shorter_side_px = min(plot_area.width, plot_area.height)
+            half_width = half_side * plot_area.width / shorter_side_px
+            half_height = half_side * plot_area.height / shorter_side_px
+
+            self.ax.set_xlim(pose.x - half_width, pose.x + half_width)
+            self.ax.set_ylim(pose.y - half_height, pose.y + half_height)
+
+        # Keep the map's orientation fixed while the CyBot moves, and circles round
         self.ax.set_aspect('equal')
-        self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
-        self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
 
         self.dataPlot.draw()
 
 
     # Helpers
-    
+
+    def set_zoom(self, zoom:int) -> None:
+        # Stay between showing the whole map and the closest zoom
+        self.zoom = max(MIN_ZOOM, min(MAX_ZOOM, zoom))
+        self.__update_plot()
+
     def bind_key(self, key:str, handler:Callable) -> None:
         # Key presses in a text field are typing, not driving
         def on_key(event):
