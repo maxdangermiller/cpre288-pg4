@@ -137,7 +137,7 @@ static void handle_commands() {
 
         // Ping once straight ahead (servo at 90) and send the distance to the first object in front
         case UART_CMD_DIST:
-            scan_ahead(&dist_ahead, 0);
+            scan_ahead(&dist_ahead);
             uart_sendDist((float)dist_ahead);
             break;
 

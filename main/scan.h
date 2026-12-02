@@ -72,7 +72,7 @@ void scan_start(ScanMode_t mode);
 int scan_update();
 void scan_block();
 void scan_arround();
-void scan_ahead(double *dist_ahead, int use_IR);
+void scan_ahead(double *dist_ahead);
 void scan_uart_send();
 ScanMode_t scan_get_mode();
 
