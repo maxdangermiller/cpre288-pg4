@@ -176,6 +176,10 @@ class ConductorUI:
         self.zoomOutBtn.place(x=945, y=80, width=35, height=30)
         self.bind_key("-", self.on_zoomOutBtn)
 
+        # Mark as arrived button 
+        self.arrivedBtn = tk.Button(self.root, text="Mark as Arrived", command=self.on_arrivedBtn)
+        self.modeBtn.place(x=85, y=730, width=170, height=30)
+
     def __setup_fields(self):
         # Create a variable text for the mode label
         self.modeState = tk.StringVar()
@@ -314,6 +318,9 @@ class ConductorUI:
         if self.send_manual(CyBotComms.encode_return_home()):
             self.state.destination = Pos(0, 0, 0)
             self.__update_plot()
+
+    def on_arrivedBtn(self):
+        self.send_manual(CyBotComms.encode_send_done())
 
     def on_pingBtn(self):
         # One ping straight ahead, the reply has the distance to the first object in front of the CyBot

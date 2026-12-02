@@ -364,6 +364,9 @@ static int read_cmd_frame(char* c) {
 		case UART_CMD_DIST:
 			expected_bytes = 1;
 			break;
+		case UART_CMD_DONE:
+			expected_bytes = 1;
+			break;
 		default:
 			expected_bytes = 0;
 			return 0;
@@ -543,6 +546,12 @@ static void uart_decode() {
 			new_msg.val3 = 0;
 			break;
 		case UART_CMD_DIST:
+			expected_bytes = 1;
+			new_msg.val1 = 0;
+			new_msg.val2 = 0;
+			new_msg.val3 = 0;
+			break;
+		case UART_CMD_DONE:
 			expected_bytes = 1;
 			new_msg.val1 = 0;
 			new_msg.val2 = 0;

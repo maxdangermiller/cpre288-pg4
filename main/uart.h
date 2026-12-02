@@ -29,7 +29,9 @@ enum UART_Cmd_Values {
 	UART_CMD_OBST = 0x10,		// Obstacle Encountered
 	UART_CMD_MV_UD = 0x11,		// Auto move update
 	UART_CMD_SN_UP = 0x12,		// Auto scan update
-	UART_CMD_BD = 0x13			// Border Detected
+	UART_CMD_BD = 0x13,			// Border Detected
+
+	UART_CMD_DONE = 0x67  		// Reached destination
 };
 
 typedef unsigned char UART_Cmd_t;

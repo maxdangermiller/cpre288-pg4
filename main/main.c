@@ -141,6 +141,11 @@ static void handle_commands() {
             uart_sendDist((float)dist_ahead);
             break;
 
+        case UART_CMD_DONE:
+            lcd_printf("Arrived! Please take your food");
+            uart_sendResp(0x96, 0x00);
+            break;
+
         default:
             break;
     }

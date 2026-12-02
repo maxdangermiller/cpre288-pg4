@@ -24,6 +24,7 @@ The Conductor sends the command in the second column. The CyBot sends the reply 
 | Map (Scan) | `[0x06]` | 1 | `[0x86] [Status]` |
 | Get Objects | `[0x08]` | 1 | `[0x88] [Status] [Object list]` |
 | Get Distance in Front | `[0x09]` | 1 | `[0x89] [Status] [Distance in mm]` (float) |
+| Send Arrived Message | `[0x67]` | 1 | `[0x96] [Status]` |
 
 Status is one byte. The CyBot sends 0x00 when the command finishes and 0x01 if it fails. On failure, the reply ends after the status byte. Move To follows one leg of the route sent by Python. For Return Home, Python plans the route back and sends 0x04 for the final leg to (0, 0, 0). Map runs a fresh scan. Python then sends Get Objects and updates the GUI. Get Distance in Front takes a single ping with the servo at 90° and reports the distance from the front of the CyBot to the first object ahead.
 

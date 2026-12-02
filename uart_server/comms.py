@@ -235,6 +235,11 @@ class CyBotComms:
         # [0x09]
         return bytes([0x09])
 
+    @classmethod
+    def encode_send_done(cls) -> bytes: 
+        # [0x67]
+        return bytes([0x67])
+
 
     # Conductor -> CyBot update acknowledgements
 
