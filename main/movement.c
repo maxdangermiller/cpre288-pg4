@@ -52,6 +52,7 @@ static oi_t *cyBot;				// Store cyBot reference
 static int cur_speed;			// Current wheel speed (mm/s), always positive
 static int move_dir;			// Direction of the current move: 1 forward, -1 backward
 static double dist_change;		// Distance (mm) traveled since the last update
+static int backing_up;			// 1 while backing away from a bump or cliff
 
 static char str[100];			// For debugging 
 
@@ -108,6 +109,7 @@ void move_init(oi_t **interface) {
 	cur_speed = 0;
 	move_dir = 1;
 	dist_change = 0;
+	backing_up = 0;
 }
 
 
@@ -132,6 +134,10 @@ void move_update() {
 	// Check bump sensors
 	handle_avoid();
 
+	// Done backing up, so go back to only driving forward
+	if (backing_up && arrived()) {
+		backing_up = 0;
+	}
 
 	/**
 	 * Steps:
@@ -248,9 +254,14 @@ static double face_angle() {
  * @returns 1 for forward, -1 for backward
  */
 static int get_direction() {
-	// Close to the target, just go whichever way along our heading gets us there
+	// Close to the target, just go whichever way along our heading gets us there (backing up to fix an overshoot is fine)
 	if (dist_left() <= FINE_DIST) {
 		return dist_along() < 0.0 ? -1 : 1;
+	}
+
+	// Traveling somewhere new, always drive forward so the scanner, bumpers, and cliff sensors (all on the front) can see what's coming
+	if (!backing_up) {
+		return 1;
 	}
 
 	// If the target is behind the cyBot (more than 90 degrees off), then back up to it
@@ -486,6 +497,7 @@ static int handle_avoid() {
  * @param a
  */
 void move_set_target(double x, double y, double a) {
+	backing_up = 0;
 	tar_pos.x = x;
 	tar_pos.y = y;
 	tar_pos.a = a;
@@ -498,6 +510,7 @@ void move_set_target(double x, double y, double a) {
  * @param a
  */
 void move_set_target_angle(double a) {
+	backing_up = 0;
 	tar_pos.a = a;
 	spin(tar_pos.a);
 }
@@ -510,6 +523,8 @@ void move_set_target_angle(double a) {
  * @param y
  */
 void move_set_target_position(double x, double y) {
+	backing_up = 0;
+
 	if (x != tar_pos.x || y != tar_pos.y) {
 		tar_pos.a = atan2(y - tar_pos.y, x - tar_pos.x) * (180.0 / M_PI);
 	}
@@ -524,6 +539,7 @@ void move_set_target_position(double x, double y) {
  * @param mm
  */
 void move_forward(double mm) {
+	backing_up = 0;
 	tar_pos.x += mm * cos(tar_ang_rad());
 	tar_pos.y += mm * sin(tar_ang_rad());
 	start_movement();
@@ -532,9 +548,11 @@ void move_forward(double mm) {
 
 /**
  * Move Backward
+ * @brief Only for backing away from a bump or cliff, every other move drives forward so the front sensors can see
  * @param mm
  */
 void move_backward(double mm) {
+	backing_up = 1;
 	tar_pos.x -= mm * cos(tar_ang_rad());
 	tar_pos.y -= mm * sin(tar_ang_rad());
 	start_movement();
@@ -546,6 +564,7 @@ void move_backward(double mm) {
  * @param degrees
  */
 void move_turn_cw(double degrees) {
+	backing_up = 0;
 	tar_pos.a -= degrees;
 	spin(tar_pos.a);
 }
@@ -556,6 +575,7 @@ void move_turn_cw(double degrees) {
  * @param degrees
  */
 void move_turn_ccw(double degrees) {
+	backing_up = 0;
 	tar_pos.a += degrees;
 	spin(tar_pos.a);
 }
@@ -566,6 +586,7 @@ void move_turn_ccw(double degrees) {
  * @param degrees 
  */
 void move_turn_rel(double degrees) {
+	backing_up = 0;
 	tar_pos.a += degrees;
 	spin(tar_pos.a);
 }
@@ -581,6 +602,7 @@ void move_abort() {
 	tar_pos = cur_pos;
 
 	avoid_state = AS_NONE;
+	backing_up = 0;
 }
 
 
