@@ -22,6 +22,9 @@ BUMPER_ARCS = {
 # A scanned object this close to one we already know about is treated as the same object
 SAME_OBJECT_DISTANCE_MM = 50
 
+# Extra room to leave between the CyBot's edge and an obstacle's edge, since scans aren't exact
+PATH_MARGIN_MM = 20
+
 
 @dataclass
 class BumpObstacle:
@@ -93,3 +96,48 @@ class MapState:
 
     def add_border(self, border_type:int, x:float, y:float) -> None:
         self.borders.append((border_type, x, y))
+
+
+    def find_path_collisions(self, start_x:float, start_y:float, end_x:float, end_y:float) -> list[tuple[float, float, float]]:
+        # Returns every obstacle the path would hit as (x, y, radius), an empty list means the path is clear
+        # Every obstacle we know about as (x, y, radius), scanned objects' length is their width
+        obstacles = []
+
+        for obj in self.objects:
+            obstacles.append((obj.pos.x, obj.pos.y, obj.length / 2))
+
+        for bump in self.bump_obstacles:
+            obstacles.append((bump.x, bump.y, bump.radius))
+
+        collisions = []
+
+        for obstacle_x, obstacle_y, obstacle_radius in obstacles:
+            # The CyBot's center has to stay this far from the obstacle's center
+            clearance = CYBOT_RADIUS_MM + obstacle_radius + PATH_MARGIN_MM
+
+            start_distance = math.hypot(obstacle_x - start_x, obstacle_y - start_y)
+            closest_distance = self.__distance_to_path(obstacle_x, obstacle_y, start_x, start_y, end_x, end_y)
+
+            # Too close, unless the CyBot is already that close and the move doesn't get any closer (like backing away after a bump)
+            if closest_distance < clearance and closest_distance < start_distance:
+                collisions.append((obstacle_x, obstacle_y, obstacle_radius))
+
+        return collisions
+
+    def __distance_to_path(self, x:float, y:float, start_x:float, start_y:float, end_x:float, end_y:float) -> float:
+        path_x = end_x - start_x
+        path_y = end_y - start_y
+        path_length_squared = path_x ** 2 + path_y ** 2
+
+        # A path that goes nowhere is just its starting point
+        if path_length_squared == 0:
+            return math.hypot(x - start_x, y - start_y)
+
+        # How far along the path (0 is the start, 1 is the end) the closest point is
+        along = ((x - start_x) * path_x + (y - start_y) * path_y) / path_length_squared
+        along = max(0, min(1, along))
+
+        closest_x = start_x + along * path_x
+        closest_y = start_y + along * path_y
+
+        return math.hypot(x - closest_x, y - closest_y)

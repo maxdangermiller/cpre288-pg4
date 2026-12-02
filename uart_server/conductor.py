@@ -39,6 +39,9 @@ ZOOM_STEP = 2
 # How often to check for new messages from the CyBot
 TICK_MS = 100
 
+# How long a blocked path and what it would have hit stay on the map
+COLLISION_DISPLAY_MS = 2000
+
 BORDER_TYPE_COLORS = {
     0x01: "#620000",    # Black
     0x02: "#FF6464"     # White
@@ -59,6 +62,11 @@ class ConductorUI:
 
         # How far the map is zoomed in on the CyBot (1 shows the whole map)
         self.zoom = MIN_ZOOM
+
+        # The last path that was blocked and the obstacles it would have hit, shown briefly on the map
+        self.blocked_path: tuple[float, float, float, float] | None = None
+        self.collisions: list[tuple[float, float, float]] = []
+        self.collision_timer: str | None = None
 
         self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
@@ -246,6 +254,9 @@ class ConductorUI:
         if step_mm is None:
             return
 
+        if not self.move_is_clear(step_mm):
+            return
+
         self.send_manual(CyBotComms.encode_move_relative(step_mm))
 
     def on_leftBtn(self, *args):
@@ -258,6 +269,9 @@ class ConductorUI:
     def on_backBtn(self, *args):
         step_mm = self.get_step_mm()
         if step_mm is None:
+            return
+
+        if not self.move_is_clear(-step_mm):
             return
 
         self.send_manual(CyBotComms.encode_move_relative(-step_mm))
@@ -283,6 +297,9 @@ class ConductorUI:
 
     def on_homeBtn(self):
         # TODO: Python should plan the route home and only send 0x04 for the final leg (needs pathfinding)
+        if not self.path_is_clear(0, 0):
+            return
+
         if self.send_manual(CyBotComms.encode_return_home()):
             self.state.destination = Pos(0, 0, 0)
             self.__update_plot()
@@ -382,6 +399,45 @@ class ConductorUI:
 
         return step_mm
 
+    def path_is_clear(self, end_x:float, end_y:float) -> bool:
+        # The CyBot drives in a straight line from where it is now, so check that line against what we've found
+        pose = self.state.pose
+        collisions = self.state.find_path_collisions(pose.x, pose.y, end_x, end_y)
+
+        if len(collisions) > 0:
+            self.statusState.set("That path would hit a known object")
+            self.show_collisions((pose.x, pose.y, end_x, end_y), collisions)
+            return False
+
+        return True
+
+    def show_collisions(self, path:tuple[float, float, float, float], collisions:list[tuple[float, float, float]]) -> None:
+        self.blocked_path = path
+        self.collisions = collisions
+        self.__update_plot()
+
+        # A new blocked path restarts the timer instead of being cleared early by the old one
+        if self.collision_timer is not None:
+            self.root.after_cancel(self.collision_timer)
+
+        self.collision_timer = self.root.after(COLLISION_DISPLAY_MS, self.clear_collisions)
+
+    def clear_collisions(self) -> None:
+        self.blocked_path = None
+        self.collisions = []
+        self.collision_timer = None
+        self.__update_plot()
+
+    def move_is_clear(self, distance_mm:int) -> bool:
+        # A relative move goes straight along the current heading (negative distances back up)
+        pose = self.state.pose
+        heading = math.radians(pose.a)
+
+        end_x = pose.x + distance_mm * math.cos(heading)
+        end_y = pose.y + distance_mm * math.sin(heading)
+
+        return self.path_is_clear(end_x, end_y)
+
     def read_number(self, text_var:tk.StringVar, name:str) -> float | None:
         # Read a number from a text field, or say why it can't be used
         try:
@@ -397,6 +453,9 @@ class ConductorUI:
             
         # Keep headings between 0 and 360, like the CyBot reports them
         destination = Pos(x, y, heading % 360)
+
+        if not self.path_is_clear(x, y):
+            return
 
         # TODO: Once pathfinding exists, plan a route here and send each leg as its own Move To
         # The pose isn't changed here, it comes from the CyBot's updates as it moves
@@ -540,6 +599,16 @@ class ConductorUI:
             dest = self.state.destination
             self.ax.plot([pose.x, dest.x], [pose.y, dest.y], linestyle='--', color="#3B0590", linewidth=1, zorder=15)
             self.ax.plot(dest.x, dest.y, marker='*', color="#3B0590", markersize=12, zorder=15)
+
+        # A path that was just blocked, and a ring around each obstacle it would have hit
+        if self.blocked_path is not None:
+            start_x, start_y, end_x, end_y = self.blocked_path
+            self.ax.plot([start_x, end_x], [start_y, end_y], linestyle='--', color="#FF0000", linewidth=2, zorder=25)
+
+            for obstacle_x, obstacle_y, obstacle_radius in self.collisions:
+                # The ring is where the CyBot's center can't go, so it's big enough to see when zoomed out
+                ring_radius = obstacle_radius + CYBOT_RADIUS_MM
+                self.ax.add_patch(Circle((obstacle_x, obstacle_y), radius=ring_radius, color="#FF0000", fill=False, linewidth=2, zorder=25))
 
         # Zoomed all the way out, show the whole map
         if self.zoom == MIN_ZOOM:
