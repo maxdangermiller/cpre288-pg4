@@ -134,6 +134,17 @@ class CyBotComms:
         if cmdId == 0x13:
             return struct.unpack('<Bff', cmd)
 
+        # [0x14] [length] [string]
+        if cmdId == 0x14:
+            length = struct.unpack('<H', cmd[1:3])[0]
+
+            string = ""
+
+            for i in range(length):
+                string += chr(cmd[i+3])
+
+            print(f"Received String from CyBot -> {string}")
+
         # [0x81 - 0x84, 0x86] [Status]
         if cmdId in (0x81, 0x82, 0x83, 0x84, 0x86):
             return cmdId, cmd[1]
