@@ -94,24 +94,31 @@ void cliff_update()  {
 		return;
 
 	move_abort();
-	move_backward(20);
-
+	// move_backward(20);
+	
 	// If the cliff is on the left sensor
 	if (state & CLIFF_LEFT_BM) {
 		uart_sendBorder((state & CLIFF_LEFT_BM) >> CLIFF_LEFT_SHIFT, get_border_pos(0x00));
+		move_turn_rel(LEFT_ANGLE);
 	}
 	// If the cliff is on the front left sensor
 	else if (state & CLIFF_FRONT_LEFT_BM) {
 		uart_sendBorder((state & CLIFF_FRONT_LEFT_BM) >> CLIFF_FRONT_LEFT_SHIFT, get_border_pos(0x01));
+		move_turn_rel(FRONT_LEFT_ANGLE);
 	}
 	// If the cliff is on the front right sensor
 	else if (state & CLIFF_FRONT_RIGHT_BM) {
 		uart_sendBorder((state & CLIFF_FRONT_RIGHT_BM) >> CLIFF_FRONT_RIGHT_SHIFT, get_border_pos(0x02));
+		move_turn_rel(FRONT_RIGHT_ANGLE);
 	}
 	// If the cliff is on the right sensor
 	else if (state & CLIFF_RIGHT_BM) {
 		uart_sendBorder((state & CLIFF_RIGHT_BM) >> CLIFF_RIGHT_SHIFT, get_border_pos(0x03));
+		move_turn_rel(RIGHT_ANGLE);
 	}
+
+	move_block();
+	move_backward(20);
 }
 
 /**
