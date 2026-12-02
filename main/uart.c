@@ -24,6 +24,10 @@ static volatile unsigned short expected_bytes = 0;		// Stores how many bytes we'
 static UART_Msg_t message;
 
 
+static void send_byte(char byte);
+static void send_bytes(char* arr, int len);
+static void send_position(Pos_t pos);
+
 static int read_cmd_frame(char* c);
 static char receive(void);
 static void uart_interrupt_handler();
@@ -101,88 +105,6 @@ void uart_init(void){
 }
 
 
-void uart_sendChar(char data) {
-	while((UART1_FR_R & 0x20) != 0);
-
-	UART1_DR_R = data;
-}
-
-
-void uart_sendResp(char cmd, char status) {
-	// printf("Sending Response: %02X %02X\n", cmd, status);
-	uart_sendChar(cmd);
-	uart_sendChar(status);
-}
-
-
-void uart_sendPos(Pos_t pos) {	
-	char arr[14];
-
-	// Write the command and status bytes
-	arr[0] = 0x85;
-	arr[1] = 0x00;
-
-	float_to_bytes(pos.x, arr, 2);
-	float_to_bytes(pos.y, arr, 6);
-	float_to_bytes(pos.a, arr, 10);
-	
-	/*
-	printf("%02X ", arr[0]);
-	printf("%02X ", arr[1]);
-	printf("%08X ", arr[2]);
-	printf("%08X ", arr[6]);
-	printf("%08X ", arr[10]);
-	printf("\n");
-	*/
-	
-	int i;
-
-	for (i = 0; i < 14; i++) {
-		uart_sendChar(arr[i]);
-	}
-}
-
-
-void uart_sendObjs(ObjectInfo_t objs[], int len) {
-	uart_sendChar(0x88);	    // Send Get Object response code
-	uart_sendChar(0x00);	    // Send success status
-
-	// Send object count, least significant byte first
-	uart_sendChar(len & 0xFF);
-	uart_sendChar((len >> 8) & 0xFF);
-	
-	char arr[44];
-	int i, j;
-
-	for (i = 0; i < len; i++) {
-		encode_object(objs[i], arr, 0);
-
-		for (j = 0; j < 44; j++) {
-			uart_sendChar(arr[j]);
-		}
-	}
-} 
-
-void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
-	uart_sendChar(0x12);	    // Send Get Object response code
-
-	// Send object count, least significant byte first
-	uart_sendChar(len & 0xFF);
-	uart_sendChar((len >> 8) & 0xFF);
-	
-	char arr[44];
-	int i, j;
-
-	for (i = 0; i < len; i++) {
-		encode_object(objs[i], arr, 0);
-
-		for (j = 0; j < 44; j++) {
-			uart_sendChar(arr[j]);
-		}
-	}
-} 
-
-
 /**
  * @brief Get most recent command
  * 
@@ -209,12 +131,181 @@ UART_Msg_t uart_read() {
 }
 
 
-void uart_sendStr(const char *data) {
-	// While not equal to null
-	while(*data != '\0') {
-		uart_sendChar(*data);
-		data++;
+/**
+ * @brief Uart send basic response (code and status)
+ * 
+ * @param cmd code
+ * @param status 0x00 for success, 0x01 for failure
+ */
+void uart_sendResp(char cmd, char status) {
+	send_byte(cmd);
+	send_byte(status);
+}
+
+
+/**
+ * @brief UART Send Current Position
+ * 
+ * @param pos 
+ */
+void uart_sendPos(Pos_t pos) {	
+	// Write the command and status bytes
+	send_byte(0x85);
+	send_byte(0x00);
+
+	send_position(pos);
+}
+
+
+/**
+ * @brief UART Send Scan Objects
+ * 
+ * @param objs 
+ * @param len 
+ */
+void uart_sendObjs(ObjectInfo_t objs[], int len) {
+	send_byte(0x88);	    // Send Get Object response code
+	send_byte(0x00);	    // Send success status
+
+	// Send object count, least significant byte first
+	send_byte(len & 0xFF);
+	send_byte((len >> 8) & 0xFF);
+	
+	char arr[44];
+	int i;
+
+	for (i = 0; i < len; i++) {
+		encode_object(objs[i], arr, 0);
+
+		send_bytes(arr, 44);
 	}
+} 
+
+
+/**
+ * @brief UART Send Obstacle
+ * 
+ * @param bumper 
+ * @param pos 
+ */
+void uart_sendObst(char bumper, Pos_t pos) {
+	send_byte(0x10);
+	send_byte(bumper);
+
+	send_position(pos);
+}
+
+
+/**
+ * @brief Send Auto Move Update
+ * 
+ * @param pos 
+ */
+void uart_sendAutoMove(Pos_t pos) {
+	// Write the command and status bytes
+	send_byte(0x11);
+	
+	send_position(pos);
+}
+
+
+/**
+ * @brief Send Auto Scan Update
+ * 
+ * @param objs 
+ * @param len 
+ */
+void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
+	// Send Auto Scan Update code
+	send_byte(0x12);
+
+	// Send object count, least significant byte first
+	send_byte(len & 0xFF);
+	send_byte((len >> 8) & 0xFF);
+	
+	char arr[44];
+	int i;
+
+	for (i = 0; i < len; i++) {
+		encode_object(objs[i], arr, 0);
+
+		send_bytes(arr, 44);
+	}
+}
+
+
+/**
+ * @brief UART Send Border
+ * 
+ * @param pos 
+ */
+void uart_sendBorder(Pos_t pos) {
+	// Write the command and status bytes
+	send_byte(0x14);
+	
+	send_position(pos);
+}
+
+
+/**
+ * @brief UART send string
+ * 
+ * @param data 
+ */
+void uart_sendStr(const char *data) {
+	unsigned short c = 0;
+	
+	// First determine the length
+	while(data[c] != '\0') { c++;}
+
+	send_byte(0x14);
+
+	send_byte(c & 0xFF);
+	send_byte((c >> 8) & 0xFF);
+
+	send_bytes(data, c);
+}
+
+
+
+/* ------------------- Internal Methods ------------------- */
+
+
+/**
+ * @brief Send a byte
+ * 
+ * @param byte 
+ */
+static void send_byte(char byte) {
+	while((UART1_FR_R & 0x20) != 0);
+
+	UART1_DR_R = byte;
+}
+
+
+/**
+ * @brief Send a byte array
+ * 
+ * @param arr array
+ * @param len length
+ */
+static void send_bytes(char* arr, int len) {
+	int i;
+
+	for (i = 0; i < len; i++) {
+		send_byte(arr[i]);
+	}
+}
+
+
+static void send_position(Pos_t pos) {
+	char arr[12];
+
+	float_to_bytes(pos.x, arr, 0);
+	float_to_bytes(pos.y, arr, 4);
+	float_to_bytes(pos.a, arr, 8);
+
+	send_bytes(arr, 12);
 }
 
 

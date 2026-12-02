@@ -26,7 +26,8 @@ typedef enum MoveState {
 typedef enum AvoidState {
 	AS_NONE,
 	AS_AVOID_LEFT,
-	AS_AVOID_RIGHT
+	AS_AVOID_RIGHT,
+	AS_AVOID
 } AvoidState_t;
 
 typedef enum AvoidPhase {

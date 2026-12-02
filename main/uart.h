@@ -17,11 +17,11 @@
 #include "movement.h"
 
 enum UART_Cmd_Values {
-	UART_CMD_MV_REL = 0x01,		// Move relitive
-	UART_CMD_TN_REL = 0x02,		// Turn relitive
+	UART_CMD_MV_REL = 0x01,		// Move relative
+	UART_CMD_TN_REL = 0x02,		// Turn relative
 	UART_CMD_MV_TO = 0x03,		// Move to position
 	UART_CMD_HOME = 0x04,		// Return home
-	UART_CMD_POS = 0x05,		// Get positon
+	UART_CMD_POS = 0x05,		// Get position
 	UART_CMD_MAP = 0x06,		// Map
 	UART_CMD_OBJS = 0x08,		// Get objects
 	UART_CMD_DIST = 0x09,		// Get distance in front
@@ -45,17 +45,16 @@ typedef struct UART_Msg {
 
 
 void uart_init(void);
-
 int uart_update();
 UART_Msg_t uart_read();
 
 void uart_sendResp(char cmd, char status);
 void uart_sendPos(Pos_t pos);
 void uart_sendObjs(ObjectInfo_t objs[], int len);
+void uart_sendObst(char bumper, Pos_t pos);
+void uart_sendAutoMove(Pos_t pos);
 void uart_sendAutoScan(ObjectInfo_t objs[], int len);
-
-void uart_sendChar(char data);
-
+void uart_sendBorder(Pos_t pos);
 void uart_sendStr(const char *data);
 
 

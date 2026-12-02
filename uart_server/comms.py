@@ -29,8 +29,6 @@ class CyBotComms:
 
 
     def load_msg(self, data:bytes) -> None:
-        print(data.hex())
-
         for byte in data:
 
             # Ignore stray bytes until we see the start of a known message
@@ -118,6 +116,8 @@ class CyBotComms:
         
         # [0x10] [Bumper] [X] [Y] [HEADING]
         if cmdId == 0x10:
+            c, b, x, y, a = struct.unpack('<BBfff', cmd)
+            print(f"Bumper Event -> {b} {x} {y} {a}")
             return struct.unpack('<BBfff', cmd)
 
         # [0x11] [X] [Y] [HEADING]
@@ -126,7 +126,6 @@ class CyBotComms:
 
         # [0x12] [Object Count (2 bytes)] [Object list]
         if cmdId == 0x12:
-            print("Decoding object update!", cmd.hex())
             objs = self.__decode_object_list(cmd[1:])
             return cmdId, len(objs), objs
         

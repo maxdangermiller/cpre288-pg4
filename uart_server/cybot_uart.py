@@ -60,7 +60,6 @@ class CybotUART:
                 
     def handle_msg(self, msg:tuple):
         cmdId = msg[0]
-        print(f"Handle MSG -> {cmdId:X}: {msg}")
 
         # Updates (0x10 - 0x13): hand to the conductor, then acknowledge right away
         if 0x10 <= cmdId <= 0x13:

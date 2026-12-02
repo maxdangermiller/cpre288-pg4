@@ -477,7 +477,6 @@ class ConductorUI:
 
         # CyBot, with a line showing which way it's facing
         pose = self.state.pose
-        print(pose.x, pose.y, pose.a)
         heading = math.radians(pose.a)
         nose_x = pose.x + CYBOT_RADIUS_MM * math.cos(heading)
         nose_y = pose.y + CYBOT_RADIUS_MM * math.sin(heading)
