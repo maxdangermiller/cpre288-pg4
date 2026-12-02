@@ -30,13 +30,13 @@ void servo_cal(void);
 
 #elif defined(USE_CYBOT_03)
 
-#define PWM_PULSE_MIN 259000
-#define PWM_PULSE_MAX 1204000
+#define PWM_PULSE_MIN 500554
+#define PWM_PULSE_MAX 2178888
 
 #elif defined(USE_CYBOT_04)
 
-#define PWM_PULSE_MIN 280000
-#define PWM_PULSE_MAX 1225000
+#define PWM_PULSE_MIN 500554
+#define PWM_PULSE_MAX 2178888
 
 #elif defined(USE_CYBOT_09)
 

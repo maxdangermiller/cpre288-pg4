@@ -123,7 +123,7 @@ class CyBotComms:
         # [0x10] [Bumper] [X] [Y] [HEADING]
         if cmdId == 0x10:
             c, b, x, y, a = struct.unpack('<BBfff', cmd)
-            print(f"Bumper Event -> {b} {x} {y} {a}")
+            # print(f"Bumper Event -> {b} {x} {y} {a}")
             return struct.unpack('<BBfff', cmd)
 
         # [0x11] [X] [Y] [HEADING]

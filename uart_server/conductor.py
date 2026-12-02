@@ -12,8 +12,8 @@ from comm_types import Pos
 from comms import CyBotComms, STATUS_FAILED
 from map_state import MapState, CYBOT_RADIUS_MM, SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM, NOT_SCANNED, FULLY_SCANNED
 
-# CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
-CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
+CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
+# CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
 
 # The testing area is 417cm x 202cm, and the CyBot can start anywhere in it facing any direction
 MAP_X_MIN = -4200
@@ -495,6 +495,8 @@ class ConductorUI:
             cmdId = msg[0]
             changed = True
 
+            print(msg)
+
             # [0x10] [Bumper] [X] [Y] [HEADING]
             if cmdId == 0x10:
                 _, bumper, x, y, a = msg
@@ -521,7 +523,6 @@ class ConductorUI:
             # [0x13] [Border X] [Border Y]
             elif cmdId == 0x13:
                 _, border_type, border_x, border_y = msg
-                print(msg)
                 self.state.add_border(border_type, border_x, border_y)
 
             # [0x14] [Length] [String]

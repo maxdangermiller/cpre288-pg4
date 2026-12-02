@@ -11,6 +11,7 @@
 #include "uart.h"
 #include "lcd.h"
 #include "cliff.h"
+#include "button.h"
 
 
 static oi_t *cyBot;
@@ -23,6 +24,7 @@ static ScanMode_t last_mode = SCAN_NONE;
 
 // Interrupt Vars
 extern volatile char uart_flag;
+extern volatile int button_event;
 
 // Functional Prototypes
 static void handle_commands();
@@ -35,12 +37,23 @@ int main(void) {
 
     uart_init();
     scan_init();
+    button_init();
     move_init(&cyBot);
     cliff_init(cyBot);
+
+    // servo_cal();
     
     running = true;
     
     lcd_printf("FINAL PROJECT\nPG4\n\nREADY");
+
+    timer_waitMillis(2000);
+
+    lcd_printf("FINAL PROJECT\nPG4\nPress ANY button to start!");
+    
+    while (!button_event);
+
+    button_event = 0;
 
     while (running) {
         if (move_get_state() != MS_STOP && scan_get_mode() != SCAN_NONE) {

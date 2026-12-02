@@ -18,6 +18,8 @@
 volatile int button_event;
 volatile int button_num;
 
+static void init_button_interrupts();
+
 /**
  * Initialize PORTE and configure bits 0-3 to be used as inputs for the buttons.
  */
@@ -61,7 +63,7 @@ void button_init() {
 /**
  * Initialize and configure PORTE interupts
  */
-void init_button_interrupts() {
+static void init_button_interrupts() {
 
     const unsigned int pin_bitmask = 0b1111;
 
