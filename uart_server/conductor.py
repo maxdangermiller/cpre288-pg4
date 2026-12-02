@@ -591,6 +591,11 @@ class ConductorUI:
                 self.statusState.set(f"Distance in front: {msg[2]:.0f} mm")
                 self.state.set_ping(msg[2], self.state.pose)
                 changed = True
+            # [0x96] 
+            elif cmdId == 0x96:
+                self.statusState.set("Food delivered successfully")
+                self.state.set_ping(msg[2], self.state.pose)
+                changed = True
 
         return changed
 

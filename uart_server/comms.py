@@ -20,7 +20,8 @@ HEADER_SIZES = {
     0x85:	2,		# Get Position reply	(+ pose on success)
     0x86:	2,		# Map (Scan) reply
     0x88:	2,		# Get Objects reply		(+ object list on success)
-    0x89:	2		# Get Distance reply	(+ float on success)
+    0x89:	2,		# Get Distance reply	(+ float on success)
+    0x96:   2       # Get Arrived message reply
 }
 
 class CyBotComms:
@@ -152,8 +153,8 @@ class CyBotComms:
             print(f"Received String from CyBot -> {string}")
             return cmdId, string
 
-        # [0x81 - 0x84, 0x86] [Status]
-        if cmdId in (0x81, 0x82, 0x83, 0x84, 0x86):
+        # [0x81 - 0x84, 0x86, 0x96] [Status]
+        if cmdId in (0x81, 0x82, 0x83, 0x84, 0x86, 0x96):
             return cmdId, cmd[1]
 
         # [0x85] [Status] [X] [Y] [HEADING]
