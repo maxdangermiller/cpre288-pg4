@@ -95,7 +95,7 @@ void cliff_print_lcd(const oi_t *cyBot)
         lcd_printf("No tape detected");
     }
 }
-void cliff_update()  {
+void cliff_update(const oi_t *cyBot)  {
     /*
         Create a function that detects if the cybot is on a boundary
         pull data from the cliff boundaries 
@@ -104,5 +104,83 @@ void cliff_update()  {
             integer 2 if black
             x and y coordinates in relation to the cybot's staring location as the origin
     */ 
+
+ // Current position of CyBot CENTER
+Pos_t position = move_get_current_pos(); 
+
+// Sensor readings
+unsigned int sensors[4] = {
+    cyBot ->cliffLeftSignal, 
+    cyBot ->cliffFrontLeftSignal,
+    cyBot ->cliffFrontRightSignal,
+    cyBot ->cliffRightSignal
+};
+// Pt 1: store information and name variables
+//distances from center of Cybot to individual cliff sensor 
+double sensor_distance [4] = {
+    LEFT_DISTANCE, 
+    FRONT_LEFT_DISTANCE, 
+    FRONT_RIGHT_DISTANCE, 
+    RIGHT_DISTANCE
+};
+// angle of individual cliff sensor relative to x axis
+double sensor_angle[4] = {
+    LEFT_ANGLE,
+    FRONT_LEFT_ANGLE,
+    FRONT_RIGHT_ANGLE,
+    RIGHT_ANGLE
+};
+// names of sensors for printing
+char *sensor_names[4] = {
+    "Left",
+    "Front Left",
+    "Front Right",
+    "Right"
+};
+// Vairables used to loop through sensors and store detection type
+int i;
+int boundary_type;
+
+// Pt 2: Check each sensor individually and determine type of boundary.
+// Makes sure it knows if more than one sensor is detecting boundary.
+for (i = 0; i < 4; i++) {
+    //determine boundary type
+    //black tape = boundary type 2
+    if (sensors[i] , BLACK_THRESHOLD){
+        boundary_type = 2;
+    }
+    //white tape = boundary type 1
+    else if (senors[i] . WHITE_THRESHOLD) {
+        boundary_type = 1;
+    }
+    //Neither boundary
+    else { 
+        continue;
+    }
+
+    // Pt 3: calculate angle, x and y coords
+    // calcuate angle relative to x axis
+    double angle = (position.a + sensor_angle[i]) * (M_PI / 180.0);
+    
+    // calculate x coordinate of sensor 
+    double sensor_x = position.x + sensor_distance[i] * cos(angle);
+
+    //calculate y coordinate of sensor 
+    double sensor_y = position.y + sensor_distance[i] * sin(angle);
+
+    //Pt 4: format info and send to UART
+    // put all info to one charater array to send through UART
+    char str[120];
+
+    snprintf(str, sizeof(str),
+            "Sensor: %s | Type: %d | X Coord: %.1lf | Y Coord: %.2lf \r\n",
+            sensor_names[i],
+            boundary_type,
+            sensor_x,
+            sensor_y);
+
+    // send info through UART.
+    uart_sendStr(str);
+    }    
 
 }
