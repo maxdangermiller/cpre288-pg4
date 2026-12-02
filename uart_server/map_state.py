@@ -37,7 +37,7 @@ SCAN_CELL_MM = 50
 SENSOR_OFFSET_MM = 100
 
 # How far from the sensor a scan can be trusted
-SENSOR_MIN_RANGE_MM = 60			# Anything closer than this is inaccurate
+SENSOR_MIN_RANGE_MM = 60			# Anything closer than this to the CyBot's edge can be missed, so it isn't counted as scanned
 SMALL_OBJECT_RANGE_MM = 600			# Small objects are only found this close
 LARGE_OBJECT_RANGE_MM = 1000		# Large objects are only found this close
 
@@ -212,14 +212,15 @@ class MapState:
 
             ray_length = min(LARGE_OBJECT_RANGE_MM, beam_hit_distance)
 
-            distance = SENSOR_MIN_RANGE_MM
+            # Start at the sensor, squares too close to the CyBot are skipped when marking
+            distance = 0
             while distance <= ray_length:
                 if distance <= SMALL_OBJECT_RANGE_MM:
                     level = FULLY_SCANNED
                 else:
                     level = LARGE_OBJECTS_ONLY
 
-                self.__mark_scanned(sensor_x + distance * ray_x, sensor_y + distance * ray_y, level)
+                self.__mark_scanned(sensor_x + distance * ray_x, sensor_y + distance * ray_y, level, scan_pose)
                 distance += SCAN_RAY_STEP_MM
 
     def __ray_direction(self, heading:float, sweep_angle:int) -> tuple[float, float]:
@@ -251,7 +252,7 @@ class MapState:
 
         return nearest
 
-    def __mark_scanned(self, x:float, y:float, level:int) -> None:
+    def __mark_scanned(self, x:float, y:float, level:int, scan_pose:Pos) -> None:
         column = int((x - SCAN_AREA_MIN_MM) // SCAN_CELL_MM)
         row = int((y - SCAN_AREA_MIN_MM) // SCAN_CELL_MM)
 
@@ -260,5 +261,22 @@ class MapState:
         if not (0 <= row < rows and 0 <= column < columns):
             return
 
+        # Any square that's even partly too close to the CyBot can't count as scanned
+        if self.__square_too_close(row, column, scan_pose):
+            return
+
         # A worse view of a square never undoes a better one
         self.scanned_area[row, column] = max(self.scanned_area[row, column], level)
+
+    def __square_too_close(self, row:int, column:int, scan_pose:Pos) -> bool:
+        # The square's edges in mm
+        left = SCAN_AREA_MIN_MM + column * SCAN_CELL_MM
+        bottom = SCAN_AREA_MIN_MM + row * SCAN_CELL_MM
+        right = left + SCAN_CELL_MM
+        top = bottom + SCAN_CELL_MM
+
+        # The point in the square closest to the CyBot's center
+        closest_x = max(left, min(scan_pose.x, right))
+        closest_y = max(bottom, min(scan_pose.y, top))
+
+        return math.hypot(closest_x - scan_pose.x, closest_y - scan_pose.y) < CYBOT_RADIUS_MM + SENSOR_MIN_RANGE_MM
