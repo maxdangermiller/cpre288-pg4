@@ -76,14 +76,9 @@ static void spin(double target);
 static void halt();
 
 static int handle_avoid();
-static int is_avoiding();
-static int has_collided_left();
-static int has_collided_right();
-static int has_collided();
-static void start_avoid();
 
 
-#pragma region Base_User_Functions
+// #pragma region Base_User_Functions
 
 /**
  * Initialize Movement
@@ -135,15 +130,8 @@ void move_update() {
 	cur_pos.y += change.y;								// Update global y position
 
 	// Check bump sensors
-	if (has_collided() && avoid_state != AS_AVOID_LEFT && avoid_state != AS_AVOID_RIGHT) {
-		start_avoid();
-	}
+	handle_avoid();
 
-#ifdef DEBUG_MOVEMENT
-	snprintf(str, sizeof(str), "(%.2lf, %.2lf, %.2lf) -> (%.2lf, %.2lf, %.2lf) state %d speed %d\r\n",
-			cur_pos.x, cur_pos.y, cur_pos.a, tar_pos.x, tar_pos.y, tar_pos.a, move_state, cur_speed);
-	uart_sendStr(str);
-#endif
 
 	/**
 	 * Steps:
@@ -156,8 +144,7 @@ void move_update() {
 	 * 			If no: stop if driving, then start/continue spin to the target angle
 	 * 			If yes: stop
 	 */
-	if (handle_avoid()) {}
-	else if (!arrived()) {
+	if (!arrived()) {
 
 		if (is_facing()) {
 			if (is_moving()) {
@@ -186,6 +173,9 @@ void move_update() {
 		halt();
 	}
 
+	if (dist_change > 0.5 || move_state != MS_STOP) {
+		uart_sendAutoMove(cur_pos);
+	}
 }
 
 
@@ -196,15 +186,15 @@ void move_block() {
 	move_update();
 	move_update();
 
-	while (!arrived()) {
+	while (move_state != MS_STOP) {
 		move_update();
 	}
 }
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Internal_Movement_Helpers
+// #pragma region Internal_Movement_Helpers
 /**
  * Straight line distance (mm) to the target
  */
@@ -453,10 +443,10 @@ static void halt() {
 	move_state = MS_STOP;
 }
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Avoid
+// #pragma region Avoid
 
 
 /**
@@ -465,141 +455,29 @@ static void halt() {
  * @return int 
  */
 static int handle_avoid() {
-	if (!is_avoiding()) return 0;
+	char bump = ((cyBot->bumpLeft & 1) * 0x01) + ((cyBot->bumpRight & 1) * 0x02);
 
-	if (!arrived() || !is_at_angle()) {
-		return 0;
-	};
-	
-	sprintf(str, "Handle Avoid - Avoid phase %d\r\n", avoid_phase);
-	uart_sendStr(str);
-	switch (avoid_phase) {
-		case AP_BACK:
-			move_backward(100);
+	if (bump && avoid_state == AS_NONE) {
+		avoid_state = AS_AVOID;
+		move_backward(20);
 
-			avoid_phase = AP_TURN1;
-			break;
-		
-		case AP_TURN1:
-			if (avoid_state == AS_AVOID_LEFT) {
-				move_turn_cw(90);
-			}
-			else {
-				move_turn_ccw(90);
-			}
 
-			avoid_phase = AP_SIDE_MOVE;
-			break;
+		uart_sendObst(bump, cur_pos);
 
-		case AP_SIDE_MOVE:
-			move_forward(250);
-			
-
-			avoid_phase = AP_TURN2;
-			break;
-		
-		case AP_TURN2:
-			if (avoid_state == AS_AVOID_LEFT) {
-				move_turn_ccw(90);
-			}
-			else {
-				move_turn_cw(90);
-			}
-			move_forward(100);
-			avoid_phase = AP_FORWARD;
-			break;
-		
-		case AP_FORWARD:
-			move_forward(0);
-
-			
-			// Resume previous movement
-			//tar_pos = saved_pos;
-			//move_state = MS_ACCEL;
-			avoid_state = AS_NONE;
-			break;
-		
+		return 1;
 	}
-	return 1;
-}
-
-/**
- * @brief Check if we're currently avoiding
- * 
- * @return move_state value if we are avoiding, otherwise return 0 
- */
-static int is_avoiding() {
-	if (avoid_state == AS_AVOID_LEFT || avoid_state == AS_AVOID_RIGHT) {
-		return avoid_state;
+	else if (!bump && avoid_state != AS_NONE) {
+		avoid_state = AS_NONE;
+		return -1;
 	}
 	return 0;
 }
 
-/**
- * @name Has Collided on the left side
- * @returns if the left has collided
- */
-static int has_collided_left() {
-	return cyBot->bumpLeft;
-}
+
+// #pragma endregion
 
 
-/**
- * @name Has Collided on the right side
- * @returns if the right has collided
- */
-static int has_collided_right() {
-	return cyBot->bumpRight;
-}
-
-
-/**
- * @name Has Collided on either side
- * @returns if the has collided
- */
-static int has_collided() {
-	return has_collided_left() || has_collided_right();
-}
-
-
-/**
- * @name Avoid obstacle
- * @param cyBot
- */
-static void start_avoid() {
-	/* 
-		If collided back up 15 cm, turn 90 degrees, move laterally 25cm, then turn 90 degrees forward.
-		If the collision occurs with the right bumper, the robot should initially spin 90 degrees to the left. 
-		If the collision occurs with the left bumper, the platform should spin 90 degrees to the right.
-		If both cyBots report a collision, then pick a direction and perform a 90 degree spin.
-	*/
-
-	uart_sendStr("Starting Avoid!\r\n");
-
-	// If right is triggered or if both are triggered
-	if (has_collided_right()) {
-		move_abort();
-
-		avoid_state = AS_AVOID_RIGHT;
-		avoid_phase = AP_BACK;
-	}
-
-	// If left is triggered
-	else if (has_collided_left()) {
-		move_abort();
-
-		avoid_state = AS_AVOID_LEFT;
-		avoid_phase = AP_BACK;
-	}
-
-	// Otherwise nothing was triggered so do nothing
-}
-
-
-#pragma endregion
-
-
-#pragma region User_CTRL_Functions
+// #pragma region User_CTRL_Functions
 /**
  * Set Target Position and Angle
  * @param x
@@ -745,10 +623,10 @@ STATE move_get_state() {
 }
 
 
-#pragma endregion
+// #pragma endregion
 
 
-#pragma region Trig_Conversions
+// #pragma region Trig_Conversions
 
 /**
  * Current angle in radians
@@ -785,4 +663,4 @@ static double norm_ang(double angle) {
     return angle;
 }
 
-#pragma endregion
+// #pragma endregion

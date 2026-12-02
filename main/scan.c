@@ -22,25 +22,19 @@ static int obj_count = 0;
 
 static void send_d_table();
 
-static void scan_clean();
 static int scan_find_objs();
 static int scan_get_smallest();
 
 static void send_o_table();
 
 static void read_loc();
-static int outlier_ratio(float one, float two);
-static void fix_outliers();
-static void smooth_ping(int threshold);
-static void smooth_ir(int threshold);
-static double convert_s_ang(double a_s, double d_s);
 static void convert_obj(ObjectInfo_t *object);
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section);
 static float get_linear_size(SensorDataSection_t *data_section);
 
 
 /**
- * @brief Initize IR, Ping, and servo for scanning
+ * @brief Initialize IR, Ping, and servo for scanning
  */
 void scan_init() {
 	adc_init();
@@ -77,9 +71,14 @@ int scan_update() {
 		if (scan_mode == SCAN_ONCE) {
 			scan_mode = SCAN_NONE;
 		}
+
+		clean_data(sensor_data, SCAN_STEPS);
+		scan_find_objs();
+		lcd_printf("OBJECTS: %d", obj_count);
+		uart_sendAutoScan(objects, obj_count);
+
 		cur_index = 0;
 
-		scan_uart_send();
 	}
 
 	// We made it through, so we successfully read the sensor interval
@@ -130,7 +129,7 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 
 	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);
 
-	float sound_d = ping_cycles_to_cm(ping_read());
+	float sound_d = ping_cycles_to_mm(ping_read());
 	// subtract distance from sensor to front of CyBot
 	*dist_ahead = (float)(sound_d - CYBOT_FRONT_TO_SENSOR);
 
@@ -141,9 +140,10 @@ void scan_ahead(double *dist_ahead, int use_IR) {
  * @brief Send data that the server expects after a complete scan
  */
 void scan_uart_send() {
+	/*
 	uart_sendStr("**Raw noisy sensor data**\r\n");
     send_d_table();
-
+	
 	clean_data(sensor_data, SCAN_STEPS);
     
     // Send Cleaned Sensor Data
@@ -159,6 +159,16 @@ void scan_uart_send() {
     int smallest_index = scan_get_smallest();
     sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
     uart_sendStr(str);
+	*/
+
+	clean_data(sensor_data, SCAN_STEPS);
+	scan_find_objs();
+	lcd_printf("OBJECTS: %d", obj_count);
+	uart_sendObjs(objects, obj_count);
+}
+
+ScanMode_t scan_get_mode() {
+	return scan_mode;
 }
 
 
@@ -195,7 +205,8 @@ static int scan_find_objs() {
 				sensor_data[i].ir_dist > section.ir_dist &&
 				section.s_dist <= MAX_OBJ_DIST
 			) {
-				if (identify_object(&object, &section)) {
+				// Stop adding objects once the array is full
+				if (obj_count < MAX_OBJECTS && identify_object(&object, &section)) {
 					object.num = obj_count + 1;
 					objects[obj_count++] = object;
 				}
@@ -241,9 +252,9 @@ static int scan_get_smallest() {
 static void send_d_table() {
 	int i;
 
-	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
+	sprintf(str, "Angle(Degrees)\tSound Distance(mm)\tIR Distance (mm)\r\n");
 
-	uart_sendStr(str);
+	// uart_sendStr(str);
 
 	for(i = 0; i < SCAN_STEPS; i++) {
 		// Print Data Line
@@ -264,8 +275,8 @@ static void send_o_table() {
 	int i;
 	ObjectInfo_t object;
 
-	sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
-	uart_sendStr(str);
+	// sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (mm)\tIR Dist (mm)\tWidth (mm)\tABS X\tABS Y\r\n");
+	// uart_sendStr(str);
 
 	for(i = 0; i < obj_count; i++) {
 		object = objects[i];
@@ -277,21 +288,21 @@ static void send_o_table() {
 			object.len, 
 			object.pos.x, object.pos.y
 		);
-		uart_sendStr(str);
+		// uart_sendStr(str);
 	}
 }
 
 
 /**
  * Read Location
- * @brief Moves the servo to a location and writes the IR and Ping distnaces to data param
+ * @brief Moves the servo to a location and writes the IR and Ping distances to data param
  */
 static void read_loc() {
 	float angle = cur_index * SCAN_RESOLUTION + MIN_ANGLE;
 	servo_move(angle);
 
 	double ir_distance = adc_get_dist(adc_read());
-	double sound_distance = ping_cycles_to_cm(ping_read());
+	double sound_distance = ping_cycles_to_mm(ping_read());
 
 	sensor_data[cur_index].s_dist = 	(float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
 	sensor_data[cur_index].ir_dist = 	(float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
@@ -310,8 +321,8 @@ static void convert_obj(ObjectInfo_t *object) {
 	double ds = object->s_dist;
 
 	
-	// double xd = ds * cos(as);				// Find the relitive x position from the sensor
-	// double yd = ds * sin(as);				// Find the relitive y position from the sensor
+	// double xd = ds * cos(as);				// Find the relative x position from the sensor
+	// double yd = ds * sin(as);				// Find the relative y position from the sensor
 
 	// Find the corrected angle from the center of the bot
 	double ac = atan( ( ds * sin(as) ) / ( ds * cos(as) + CYBOT_S_DELTA ) ) * RAD_DEG;
@@ -325,11 +336,11 @@ static void convert_obj(ObjectInfo_t *object) {
 	// 1 116.9  27.54  39.06  5.58  12.45 -24.57
 	// 0 + 27.54 * cos(0 + )
 	
-	obj_pos.x = cur_pos.x + 10.0 * dc * cos((cur_pos.a + ac) * DEG_RAD);
-	obj_pos.y = cur_pos.y + 10.0 * dc * sin((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.x = cur_pos.x + dc * cos((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.y = cur_pos.y + dc * sin((cur_pos.a + ac) * DEG_RAD);
 	obj_pos.a = 0.0;
 
-	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrents
+	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrants
 	object->mp = (float)(ac + 90.0);
 	object->ir_dist = dc;
 	object->pos = obj_pos;

@@ -23,7 +23,7 @@ The Conductor sends the command in the second column. The CyBot sends the reply 
 | Get Position | `[0x05]` | 1 | `[0x85] [Status] [X] [Y] [HEADING]` |
 | Map (Scan) | `[0x06]` | 1 | `[0x86] [Status]` |
 | Get Objects | `[0x08]` | 1 | `[0x88] [Status] [Object list]` |
-| Get Distance in Front | `[0x09]` | 1 | `[0x89] [Status] [Distance in cm]` (float) |
+| Get Distance in Front | `[0x09]` | 1 | `[0x89] [Status] [Distance in mm]` (float) |
 
 Status is one byte. The CyBot sends 0x00 when the command finishes and 0x01 if it fails. On failure, the reply ends after the status byte. Move To follows one leg of the route sent by Python. For Return Home, Python plans the route back and sends 0x04 for the final leg to (0, 0, 0). Map runs a fresh scan. Python then sends Get Objects and updates the GUI. Get Distance in Front uses the ping sensor with the servo at 90° and measures from the front of the CyBot.
 
@@ -37,17 +37,22 @@ The CyBot sends the update first. The Conductor replies with the listed ID and a
 | --- | --- | --- |
 | Obstacle Encountered | `[0x10] [Bumper] [X] [Y] [HEADING]` | `[0x90] [Status]` |
 | Auto Move Update | `[0x11] [X] [Y] [HEADING]` | `[0x91] [Status]` |
-| Auto Scan Update | `[0x12] [Object list]` | `[0x92] [Status]` |
+| Auto Scan Update | `[0x12] [Object Count] [Object list]` | `[0x92] [Status]` |
 | Border Detected | `[0x13] [Border X] [Border Y]` (two floats in mm) | `[0x93] [Status]` |
+| String Message | `[0x14] [length (short)] [string]` | `[0x94] [Status]` |
 
-Bumper is one byte. Use 0x01 for left, 0x02 for right, and 0x03 for both. The pose is where the CyBot was when it hit the obstacle. Auto Move Update reports the current pose during a move. Python replies with 0x00 to confirm it received the update or 0x01 if it could not process it. Since Python picks each destination, the update reports progress and the next move comes from a new command. Auto Scan Update can arrive without a request whenever the CyBot has new scan results.
+**Data specs:**
+- Bumper is one byte. Use 0x01 for left, 0x02 for right, and 0x03 for both. 
+- X, Y, and Heading are all 4 bytes each representing a float
+
+The pose is where the CyBot was when it hit the obstacle. Auto Move Update reports the current pose during a move. Python replies with 0x00 to confirm it received the update or 0x01 if it could not process it. Since Python picks each destination, the update reports progress and the next move comes from a new command. Auto Scan Update can arrive without a request whenever the CyBot has new scan results.
 
 ### Object List
 
 Get Objects and Auto Scan Update use the same layout. Send a 2-byte unsigned count, followed by that many 44-byte records. Each record contains these fields from [ObjectInfo_t](../main/scan.h), in order.
 
 - `num` as a signed 4-byte integer
-- `mp` in degrees, then `s_dist`, `ir_dist`, and `len` in cm, each as a float
+- `mp` in degrees, then `s_dist`, `ir_dist`, and `len` in mm, each as a float
 - `pos` and `scan_pos`, each as three floats in pose order
 
 ## GUI and Navigation Reference

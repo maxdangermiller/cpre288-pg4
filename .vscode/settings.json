@@ -1,3 +1,15 @@
 {
-    "workbench.colorTheme": "Dark Modern"
+    "workbench.colorTheme": "Dark Modern",
+    "cSpell.words": [
+        "AFSEL",
+        "CYBOT",
+        "FBRD",
+        "GPIOB",
+        "IBRD",
+        "LCRH",
+        "NVIC",
+        "PORTB",
+        "RCGCGPIO",
+        "RCGCUART"
+    ]
 }
