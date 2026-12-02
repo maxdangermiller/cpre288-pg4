@@ -11,8 +11,8 @@ from comm_types import Pos
 from comms import CyBotComms, STATUS_FAILED
 from map_state import MapState, CYBOT_RADIUS_MM
 
-CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
-# CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
+# CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
+CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
 
 # The testing area is 417cm x 202cm, and the CyBot can start anywhere in it facing any direction
 MAP_X_MIN = -4200
@@ -67,7 +67,8 @@ class ConductorUI:
         
 
         self.__update_plot()
-        self.dataPlot.get_tk_widget().place(x=330, y=130, width=650, height=550)
+        # Fill the space right of and below the controls, keeping a 20px margin, and grow with the window
+        self.dataPlot.get_tk_widget().place(x=330, y=130, width=-350, height=-150, relwidth=1, relheight=1)
 
         # Call the button setup helper
         self.__setup_btns()
@@ -83,6 +84,8 @@ class ConductorUI:
         # Configure UI Root
         self.root.title("Main")
         self.root.geometry("1000x700")
+        # The controls are placed for a 1000x700 window, so don't let it get smaller than that
+        self.root.minsize(1000, 700)
         self.root.update_idletasks()
         self.root.geometry(
             f"+{(self.root.winfo_screenwidth() - 1000) // 2}"
@@ -407,6 +410,11 @@ class ConductorUI:
                 _, border_type, border_x, border_y = msg
                 print(msg)
                 self.state.add_border(border_type, border_x, border_y)
+
+            # [0x14] [Length] [String]
+            elif cmdId == 0x14:
+                _, string = msg
+                self.statusState.set(f"CyBot: {string}")
 
         return changed
 

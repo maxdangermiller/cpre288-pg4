@@ -26,8 +26,16 @@ MESSAGE_SIZES = {
     0x90:	2,		# Obstacle Encountered ack
     0x91:	2,		# Auto Move Update ack
     0x92:	2,		# Auto Scan Update ack
-    0x93:	2		# Border Detected ack
+    0x93:	2,		# Border Detected ack
+    0x94:	2		# String Message ack
 }
+
+# Border types sent with Border Detected
+BORDER_BLACK = 0x01
+BORDER_WHITE = 0x02
+
+# String sent by String Message
+FAKE_STRING = "Hello from the fake CyBot"
 
 # Pretend objects, as if scanned from (0, 0, 0). Everything is in mm
 FAKE_OBJECTS = [
@@ -101,8 +109,8 @@ class FakeCyBot:
         cmdId = msg[0]
         print(f"Received:  {msg.hex(' ').upper()}")
 
-        # [0x90 - 0x93] [Status] acks for updates we sent, nothing to reply to
-        if 0x90 <= cmdId <= 0x93:
+        # [0x90 - 0x94] [Status] acks for updates we sent, nothing to reply to
+        if 0x90 <= cmdId <= 0x94:
             return
 
         # Pretend the command failed if the operator asked for it
@@ -209,13 +217,19 @@ class FakeCyBot:
         # [0x12] [Object list]
         self.__send(bytes([0x12]) + self.__encode_object_list())
 
-    def send_border(self) -> None:
-        # [0x13] [Border X] [Border Y], pretend the border is 30cm ahead
+    def send_border(self, border_type:int) -> None:
+        # [0x13] [Border Type] [Border X] [Border Y], pretend the border is 30cm ahead
         heading = math.radians(self.pose.a)
         border_x = self.pose.x + 300 * math.cos(heading)
         border_y = self.pose.y + 300 * math.sin(heading)
 
-        self.__send(struct.pack('<Bff', 0x13, border_x, border_y))
+        self.__send(struct.pack('<BBff', 0x13, border_type, border_x, border_y))
+
+    def send_string(self, text:str) -> None:
+        # [0x14] [length (unsigned short)] [string]
+        data = text.encode('ascii')
+
+        self.__send(struct.pack('<BH', 0x14, len(data)) + data)
 
     def send_stray_byte(self) -> None:
         # The Conductor should ignore this
@@ -240,8 +254,9 @@ if __name__ == "__main__":
     server_thread.daemon = True     # Allows thread to exit when main program closes
     server_thread.start()
 
-    print("Keys: l/r/b = left/right/both bumper, u = scan update, x = border,")
-    print("      m = move update, f = fail next command, g = stray byte, p = print pose, exit")
+    print("Keys: l/r/b = left/right/both bumper, u = scan update, x/w = black/white border,")
+    print("      s = string message, m = move update, f = fail next command, g = stray byte,")
+    print("      p = print pose, exit")
 
     while True:
         try:
@@ -260,7 +275,11 @@ if __name__ == "__main__":
                 elif c == 'u':
                     cybot.send_scan_update()
                 elif c == 'x':
-                    cybot.send_border()
+                    cybot.send_border(BORDER_BLACK)
+                elif c == 'w':
+                    cybot.send_border(BORDER_WHITE)
+                elif c == 's':
+                    cybot.send_string(FAKE_STRING)
                 elif c == 'm':
                     cybot.send_move_update()
                 elif c == 'f':

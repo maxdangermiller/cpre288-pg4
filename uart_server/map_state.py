@@ -37,7 +37,7 @@ class MapState:
 
     objects: list[ObjectInfo] = field(default_factory=list)
     bump_obstacles: list[BumpObstacle] = field(default_factory=list)
-    borders: list[tuple[float, float]] = field(default_factory=list)
+    borders: list[tuple[int, float, float]] = field(default_factory=list)
     destination: Pos | None = None
 
     def clear_objects_ahead(self, bot) -> None:
