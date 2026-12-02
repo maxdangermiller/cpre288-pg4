@@ -26,6 +26,9 @@ SAME_OBJECT_DISTANCE_MM = 50
 # Extra room to leave between the CyBot's edge and an obstacle's edge, since scans aren't exact
 PATH_MARGIN_MM = 20
 
+# How finely to look for a way out when the CyBot is surrounded by obstacles it's already too close to
+ESCAPE_CHECK_STEP_DEG = 5
+
 # Area covered by the scanned-area grid, the same as the Conductor's map limits
 SCAN_AREA_MIN_MM = -4200
 SCAN_AREA_MAX_MM = 4200
@@ -155,6 +158,12 @@ class MapState:
         # Returns every obstacle the path would hit as (x, y, radius), an empty list means the path is clear
         collisions = []
 
+        # Obstacles the CyBot is already too close to, like after a bump or when drift puts a new object right next to it
+        close_obstacles = self.__close_obstacles(start_x, start_y)
+
+        # If every way out gets closer to one of them, ignore them so the CyBot can still escape (the bumpers still catch real ones)
+        trapped = self.__is_trapped(start_x, start_y, close_obstacles)
+
         for obstacle_x, obstacle_y, obstacle_radius in self.all_obstacles():
             # The CyBot's center has to stay this far from the obstacle's center
             clearance = CYBOT_RADIUS_MM + obstacle_radius + PATH_MARGIN_MM
@@ -162,11 +171,51 @@ class MapState:
             start_distance = math.hypot(obstacle_x - start_x, obstacle_y - start_y)
             closest_distance = self.__distance_to_path(obstacle_x, obstacle_y, start_x, start_y, end_x, end_y)
 
-            # Too close, unless the CyBot is already that close and the move doesn't get any closer (like backing away after a bump)
-            if closest_distance < clearance and closest_distance < start_distance:
+            if (obstacle_x, obstacle_y, obstacle_radius) in close_obstacles:
+                # Trapped, so this one can't stop the CyBot from getting out
+                if trapped:
+                    continue
+
+                # Already this close, so only stop moves that get any closer (backing away after a bump is fine)
+                if closest_distance < start_distance:
+                    collisions.append((obstacle_x, obstacle_y, obstacle_radius))
+
+            elif closest_distance < clearance:
                 collisions.append((obstacle_x, obstacle_y, obstacle_radius))
 
         return collisions
+
+    def __close_obstacles(self, x:float, y:float) -> list[tuple[float, float, float]]:
+        # Every obstacle the CyBot at (x, y) is already inside the clearance of
+        close_obstacles = []
+
+        for obstacle_x, obstacle_y, obstacle_radius in self.all_obstacles():
+            clearance = CYBOT_RADIUS_MM + obstacle_radius + PATH_MARGIN_MM
+
+            if math.hypot(obstacle_x - x, obstacle_y - y) < clearance:
+                close_obstacles.append((obstacle_x, obstacle_y, obstacle_radius))
+
+        return close_obstacles
+
+    def __is_trapped(self, x:float, y:float, close_obstacles:list[tuple[float, float, float]]) -> bool:
+        # Try every direction, the CyBot is trapped if each one heads closer to at least one close obstacle
+        for direction_deg in range(0, 360, ESCAPE_CHECK_STEP_DEG):
+            direction = math.radians(direction_deg)
+            direction_x = math.cos(direction)
+            direction_y = math.sin(direction)
+
+            heads_closer = False
+            for obstacle_x, obstacle_y, obstacle_radius in close_obstacles:
+                # Moving along this direction gets closer if the obstacle is anywhere in front of it
+                if (obstacle_x - x) * direction_x + (obstacle_y - y) * direction_y > 0:
+                    heads_closer = True
+                    break
+
+            # Found a way out
+            if not heads_closer:
+                return False
+
+        return True
 
     def __distance_to_path(self, x:float, y:float, start_x:float, start_y:float, end_x:float, end_y:float) -> float:
         path_x = end_x - start_x
