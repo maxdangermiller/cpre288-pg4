@@ -1,9 +1,29 @@
 #include "cliff.h"
 #include "lcd.h"
 #include "uart.h"
+#include "movement.h"
+#include <stdio.h>
+#include <math.h>
 
+// threshold for detecting black and while tape (holes and outside boundaries)
 #define BLACK_THRESHOLD 100
 #define WHITE_THRESHOLD 2600
+
+//Distance from the center of the CyBot to each cliff sensor (mm) 
+#define LEFT_DISTANCE 160.0 
+#define FRONT_LEFT_DISTANCE 140.0
+#define FRONT_RIGHT_DISTANCE 140.0
+#define RIGHT_DISTANCE 160.0
+
+// Sensor angles measured in relation to the horizontal diameter of the CyBot
+//Converted to angles relative to the CyBots forward direction (x)
+#define LEFT_ANGLE -80.0 // 10 degrees
+#define FRONT_LEFT_ANGLE -10.0 // 80 degrees 
+#define FRONT_RIGHT_ANGLE 10.0 // 100 degrees
+#define RIGHT_ANGLE 80.0 //170 degrees
+
+//array to format boundary info
+char str[100];
 
 bool cliff_detector(const oi_t *cyBot)
 {
@@ -84,4 +104,5 @@ void cliff_update()  {
             integer 2 if black
             x and y coordinates in relation to the cybot's staring location as the origin
     */ 
+
 }
