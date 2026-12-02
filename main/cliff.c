@@ -22,8 +22,6 @@
 #define FRONT_RIGHT_ANGLE 10.0 // 100 degrees
 #define RIGHT_ANGLE 80.0 //170 degrees
 
-//array to format boundary info
-char str[100];
 
 bool cliff_detector(const oi_t *cyBot)
 {
@@ -141,16 +139,23 @@ char *sensor_names[4] = {
 int i;
 int boundary_type;
 
+//arrays to store coordinates of each sensor and track triggered sensors
+double sensor_x[4];
+double sensor_y[4];
+int triggered[4] = {0,0,0,0};
+int boundary_types[4] = {0,0,0,0};
+int triggered_count = 0;
+
 // Pt 2: Check each sensor individually and determine type of boundary.
 // Makes sure it knows if more than one sensor is detecting boundary.
 for (i = 0; i < 4; i++) {
     //determine boundary type
     //black tape = boundary type 2
-    if (sensors[i] , BLACK_THRESHOLD){
+    if (sensors[i] < BLACK_THRESHOLD){
         boundary_type = 2;
     }
     //white tape = boundary type 1
-    else if (senors[i] . WHITE_THRESHOLD) {
+    else if (sensors[i] > WHITE_THRESHOLD) {
         boundary_type = 1;
     }
     //Neither boundary
@@ -158,29 +163,110 @@ for (i = 0; i < 4; i++) {
         continue;
     }
 
+    //record sensors that detected boundaries
+    triggered[i] =1; 
+    triggered_count++;
+    boundary_types[i] = boundary_type; 
+
+
     // Pt 3: calculate angle, x and y coords
     // calcuate angle relative to x axis
-    double angle = (position.a + sensor_angle[i]) * (M_PI / 180.0);
+    #define PI 3.14159265
+
+    double angle = (position.a + sensor_angle[i]) * (PI / 180.0);
     
     // calculate x coordinate of sensor 
-    double sensor_x = position.x + sensor_distance[i] * cos(angle);
+    sensor_x[i] = position.x + sensor_distance[i] * cos(angle);
 
     //calculate y coordinate of sensor 
-    double sensor_y = position.y + sensor_distance[i] * sin(angle);
+    sensor_y[i] = position.y + sensor_distance[i] * sin(angle);
 
-    //Pt 4: format info and send to UART
-    // put all info to one charater array to send through UART
-    char str[120];
+} // end of first for Loop
 
-    snprintf(str, sizeof(str),
-            "Sensor: %s | Type: %d | X Coord: %.1lf | Y Coord: %.2lf \r\n",
-            sensor_names[i],
-            boundary_type,
-            sensor_x,
-            sensor_y);
+//Pt 4: determine what coordinates should be sent and send through UART
+    //Case 1: 2 triggered sensors = calculate midpoint
+    if (triggered_count == 2){
+        int first_sensor = -1;
+        int second_sensor = -1;
+        //find triggered sensors from saved array
+        for (i = 0; i < 4; i++){
+            if (triggered[i] == 1) {
+                if (first_sensor == -1){
+                    first_sensor = i;
+                }
+                else{
+                    second_sensor = i;
+                }
+            }
+        }
+        // calculate midpoint
+        double midpoint_x = (sensor_x[first_sensor] + sensor_x[second_sensor]) / 2.0;
+        double midpoint_y = (sensor_y[first_sensor] + sensor_y[second_sensor]) / 2.0;
 
-    // send info through UART.
-    uart_sendStr(str);
-    }    
+        // send midpoint through UART
+         char str[150];
+
+        snprintf(str, sizeof(str),
+                "%s (Type %d) + %s (Type %d) | Midpoint X: %.2lf mm | Y: %.2lf mm\r\n",
+                sensor_names[first_sensor],
+                boundary_types[first_sensor],
+                sensor_names[second_sensor],
+                boundary_types[second_sensor],
+                midpoint_x,
+                midpoint_y);
+        uart_sendStr(str);
+    }
+    // Case 2: 1 triggered sensor = individual corrdinates
+    else if (triggered_count == 1){
+        for (i = 0; i < 4; i++) {
+            if (triggered[i] == 1){
+                char str[120];
+
+                snprintf(str, sizeof(str),
+                         "Sensor: %s | Type: %d | X: %.2lf mm | Y: %.2lf mm\r\n",
+                        sensor_names[i],
+                        boundary_types[i],
+                         sensor_x[i],
+                        sensor_y[i]);
+
+                uart_sendStr(str);
+            }
+        }
+    }
+    //Case 3: 3+ triggered sensors= individual coordinates
+    else if (triggered_count > 2) {
+        for (i = 0; i < 4; i++) {
+            if (triggered[i] == 1) {
+                char str[120];
+
+                snprintf(str, sizeof(str),
+                        "Sensor: %s | Type: %d | X: %.2lf mm | Y: %.2lf mm\r\n",
+                        sensor_names[i],
+                        boundary_types[i],
+                        sensor_x[i],
+                        sensor_y[i]);
+
+                uart_sendStr(str);
+            }
+        }
+    }
+    //Case 4: 0 triggered sensors = nothing sent
+
+    //Pt 5: format info and send to UART 
+    //ORIGIONAL METHOD BEFORE NEW CASES
+
+    // // put all info to one charater array to send through UART
+    // char str[120];
+
+    // snprintf(str, sizeof(str),
+    //         "Sensor: %s | Type: %d | X Coord: %.1lf | Y Coord: %.2lf \r\n",
+    //         sensor_names[i],
+    //         boundary_type,
+    //         sensor_x,
+    //         sensor_y);
+
+    // // send info through UART.
+    // uart_sendStr(str);
+     
 
 }
