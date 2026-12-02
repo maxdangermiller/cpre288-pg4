@@ -39,6 +39,7 @@ The CyBot sends the update first. The Conductor replies with the listed ID and a
 | Auto Move Update | `[0x11] [X] [Y] [HEADING]` | `[0x91] [Status]` |
 | Auto Scan Update | `[0x12] [Object Count] [Object list]` | `[0x92] [Status]` |
 | Border Detected | `[0x13] [Border X] [Border Y]` (two floats in mm) | `[0x93] [Status]` |
+| String Message | `[0x14] [length (short)] [string]` | `[0x94] [Status]` |
 
 **Data specs:**
 - Bumper is one byte. Use 0x01 for left, 0x02 for right, and 0x03 for both. 
