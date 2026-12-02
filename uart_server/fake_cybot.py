@@ -29,15 +29,15 @@ MESSAGE_SIZES = {
     0x93:	2		# Border Detected ack
 }
 
-# Pretend objects, as if scanned from (0, 0, 0). pos is in mm, s_dist, ir_dist, and length are in cm
+# Pretend objects, as if scanned from (0, 0, 0). Everything is in mm
 FAKE_OBJECTS = [
-    ObjectInfo(1, 60, 80, 78, 5, Pos(400, 693, 0), Pos(0, 0, 0)),
-    ObjectInfo(2, 90, 120, 118, 11, Pos(0, 1200, 0), Pos(0, 0, 0)),
-    ObjectInfo(3, 135, 60, 61, 17, Pos(-424, 424, 0), Pos(0, 0, 0))
+    ObjectInfo(1, 60, 800, 780, 50, Pos(400, 693, 0), Pos(0, 0, 0)),
+    ObjectInfo(2, 90, 1200, 1180, 110, Pos(0, 1200, 0), Pos(0, 0, 0)),
+    ObjectInfo(3, 135, 600, 610, 170, Pos(-424, 424, 0), Pos(0, 0, 0))
 ]
 
-# Distance reported by Get Distance in Front (cm)
-FAKE_DISTANCE_AHEAD = 100.0
+# Distance reported by Get Distance in Front (mm)
+FAKE_DISTANCE_AHEAD = 1000.0
 
 
 class FakeCyBot:
@@ -142,7 +142,7 @@ class FakeCyBot:
         elif cmdId == 0x08:
             self.__send(bytes([0x88, STATUS_SUCCESS]) + self.__encode_object_list())
 
-        # [0x09] -> [0x89] [Status] [Distance in cm]
+        # [0x09] -> [0x89] [Status] [Distance in mm]
         elif cmdId == 0x09:
             self.__send(struct.pack('<BBf', 0x89, STATUS_SUCCESS, FAKE_DISTANCE_AHEAD))
 

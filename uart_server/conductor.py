@@ -451,9 +451,9 @@ class ConductorUI:
                 self.state.add_objects(msg[2])
                 changed = True
 
-            # [0x89] [Status] [Distance in cm]
+            # [0x89] [Status] [Distance in mm]
             elif cmdId == 0x89:
-                self.statusState.set(f"Distance in front: {msg[2]:.1f} cm")
+                self.statusState.set(f"Distance in front: {msg[2]:.0f} mm")
 
         return changed
 
@@ -467,9 +467,9 @@ class ConductorUI:
         for border_x, border_y in self.state.borders:
             self.ax.plot(border_x, border_y, marker='x', color="#C00000", markersize=8, zorder=5)
 
-        # Scanned objects (length is the width in cm, so the radius in mm is length * 10 / 2)
+        # Scanned objects (length is the width, so the radius is half of it)
         for obj in self.state.objects:
-            self.ax.add_patch(Circle((obj.pos.x, obj.pos.y), radius=obj.length * 5, color="#000000", fill=True, zorder=10))
+            self.ax.add_patch(Circle((obj.pos.x, obj.pos.y), radius=obj.length / 2, color="#000000", fill=True, zorder=10))
 
         # Obstacles we only know about from bumping into them
         for bump in self.state.bump_obstacles:

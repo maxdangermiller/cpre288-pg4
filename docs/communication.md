@@ -23,7 +23,7 @@ The Conductor sends the command in the second column. The CyBot sends the reply 
 | Get Position | `[0x05]` | 1 | `[0x85] [Status] [X] [Y] [HEADING]` |
 | Map (Scan) | `[0x06]` | 1 | `[0x86] [Status]` |
 | Get Objects | `[0x08]` | 1 | `[0x88] [Status] [Object list]` |
-| Get Distance in Front | `[0x09]` | 1 | `[0x89] [Status] [Distance in cm]` (float) |
+| Get Distance in Front | `[0x09]` | 1 | `[0x89] [Status] [Distance in mm]` (float) |
 
 Status is one byte. The CyBot sends 0x00 when the command finishes and 0x01 if it fails. On failure, the reply ends after the status byte. Move To follows one leg of the route sent by Python. For Return Home, Python plans the route back and sends 0x04 for the final leg to (0, 0, 0). Map runs a fresh scan. Python then sends Get Objects and updates the GUI. Get Distance in Front uses the ping sensor with the servo at 90° and measures from the front of the CyBot.
 
@@ -51,7 +51,7 @@ The pose is where the CyBot was when it hit the obstacle. Auto Move Update repor
 Get Objects and Auto Scan Update use the same layout. Send a 2-byte unsigned count, followed by that many 44-byte records. Each record contains these fields from [ObjectInfo_t](../main/scan.h), in order.
 
 - `num` as a signed 4-byte integer
-- `mp` in degrees, then `s_dist`, `ir_dist`, and `len` in cm, each as a float
+- `mp` in degrees, then `s_dist`, `ir_dist`, and `len` in mm, each as a float
 - `pos` and `scan_pos`, each as three floats in pose order
 
 ## GUI and Navigation Reference

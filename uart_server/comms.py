@@ -160,7 +160,7 @@ class CyBotComms:
             objs = self.__decode_object_list(cmd[2:])
             return cmdId, status, objs
 
-        # [0x89] [Status] [Distance in cm]
+        # [0x89] [Status] [Distance in mm]
         if cmdId == 0x89:
             status = cmd[1]
 
@@ -239,7 +239,7 @@ if __name__ == "__main__":
     # scan update with 2 objects (count is 2 bytes, LSB first)
     test.load_msg(bytes.fromhex("12 02 00"))
     test.load_msg(bytes(ObjectInfo(1, 90, 22, 20, 10, Pos(10, 20, 0), Pos(20, 30, 40)).encode()))
-    test.load_msg(bytes(ObjectInfo(4, 180, 36, 20, 10, Pos(10, 20, 0), Pos(20, 30, 40)).encode()))
+    test.load_msg(bytes(ObjectInfo(4, 180, 360, 200, 100, Pos(10, 20, 0), Pos(20, 30, 40)).encode()))
 
     # scan update with no objects
     test.load_msg(bytes.fromhex("12 00 00"))
@@ -257,11 +257,11 @@ if __name__ == "__main__":
     # get objects failed, then succeeded with 1 object
     test.load_msg(bytes.fromhex("88 01"))
     test.load_msg(bytes.fromhex("88 00 01 00"))
-    test.load_msg(bytes(ObjectInfo(7, 45, 30, 28, 5, Pos(50, 60, 0), Pos(0, 0, 0)).encode()))
+    test.load_msg(bytes(ObjectInfo(7, 45, 300, 280, 50, Pos(50, 60, 0), Pos(0, 0, 0)).encode()))
 
-    # get distance succeeded with 42.5cm
+    # get distance succeeded with 425mm
     test.load_msg(bytes.fromhex("89 00"))
-    test.load_msg(struct.pack('<f', 42.5))
+    test.load_msg(struct.pack('<f', 425.0))
 
 
     while not test.empty():

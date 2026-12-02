@@ -135,14 +135,14 @@ int adc_read(void) {
  * @brief Get Distance conversion for IR
  * 
  * @param ir_dist measured IR distance (0-4095)
- * @return float distance
+ * @return float distance (mm)
  */
 float adc_get_dist(float ir_dist) {
     // dist = a*ir_dist^b
     if (fabs(ir_dist) <= 5.0) {
         return -1.0;
     }
-    return IR_DIST_A_COF * pow(ir_dist, IR_DIST_B_COF);
+    return IR_DIST_A_COF * pow(ir_dist, IR_DIST_B_COF) * MM_PER_CM;
 }
 
 
@@ -188,7 +188,8 @@ void adc_calibrate() {
         uart_sendStr("\r\nPlace IR Sensor At a new distance between 9cm and 50cm (press and button to measure)\r\n");
 
         while (!button_event) {
-            sound = ping_cycles_to_cm(ping_read());
+            // Calibrate in cm so new curves match the existing IR_DIST coefficients
+            sound = ping_cycles_to_mm(ping_read()) / MM_PER_CM;
 
             lcd_printf("Cur Dist of %6.2lfcm\n\nSample #%1d", sound, i+1);
 
@@ -201,7 +202,7 @@ void adc_calibrate() {
 
         for (j = 0; j < SAMP_COUNT; j++) {
             calibration_data[SAMP_COUNT * i + j].ir_dist = adc_read();
-            calibration_data[SAMP_COUNT * i + j].s_dist = ping_cycles_to_cm(ping_read());
+            calibration_data[SAMP_COUNT * i + j].s_dist = ping_cycles_to_mm(ping_read()) / MM_PER_CM;
         }
 
         timer_waitMillis(50); // Debounce

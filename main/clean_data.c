@@ -32,7 +32,7 @@ void clean_data(SensorData_t samples[], int count) {
 
 static float normalize_distance(float distance, float range)
 {
-    // Valid returns inside the front offset are zero cm from the CyBot
+    // Valid returns inside the front offset are zero mm from the CyBot
     if (!(distance >= -CYBOT_FRONT_TO_SENSOR && distance <= range)) {
         return range;
     }

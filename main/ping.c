@@ -11,7 +11,7 @@
 #define TIMER3B_CAPTURE_EVENT 0x400		// CBERIS / CBECINT bit in RIS, MIS, IMR, and ICR
 #define TIMER_24BIT_MASK 0xFFFFFF		// 16-bit timer + 8-bit prescaler
 #define SYSTEM_CLOCK_HZ 16000000.0f		// Timer 3 runs off the 16 MHz system clock
-#define SPEED_OF_SOUND_CM_S 34000.0f	// 340 m/s, per the lab manual
+#define SPEED_OF_SOUND_MM_S 340000.0f	// 340 m/s, per the lab manual
 
 static void send_trigger(void);
 static void timer3b_handler(void);
@@ -113,11 +113,11 @@ float ping_cycles_to_ms(int cycles) {
 }
 
 /**
- * Converts a pulse width in clock cycles (16 MHz) to distance in cm.
+ * Converts a pulse width in clock cycles (16 MHz) to distance in mm.
  * The sound travels to the object and back, so the round trip is halved.
  */
-float ping_cycles_to_cm(int cycles) {
-	return cycles * (SPEED_OF_SOUND_CM_S / SYSTEM_CLOCK_HZ) / 2.0f;
+float ping_cycles_to_mm(int cycles) {
+	return cycles * (SPEED_OF_SOUND_MM_S / SYSTEM_CLOCK_HZ) / 2.0f;
 }
 
 /**

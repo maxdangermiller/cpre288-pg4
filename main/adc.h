@@ -6,6 +6,9 @@
 
 #include "cybot.h"
 
+// The IR curves below were fit in cm, so their results are converted to mm
+#define MM_PER_CM 10.0
+
 #ifdef USE_CYBOT_17
 
 // RMSE: 70.07

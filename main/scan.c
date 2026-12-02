@@ -129,7 +129,7 @@ void scan_ahead(double *dist_ahead, int use_IR) {
 
 	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);
 
-	float sound_d = ping_cycles_to_cm(ping_read());
+	float sound_d = ping_cycles_to_mm(ping_read());
 	// subtract distance from sensor to front of CyBot
 	*dist_ahead = (float)(sound_d - CYBOT_FRONT_TO_SENSOR);
 
@@ -252,7 +252,7 @@ static int scan_get_smallest() {
 static void send_d_table() {
 	int i;
 
-	sprintf(str, "Angle(Degrees)\tSound Distance(cm)\tIR Distance (cm)\r\n");
+	sprintf(str, "Angle(Degrees)\tSound Distance(mm)\tIR Distance (mm)\r\n");
 
 	// uart_sendStr(str);
 
@@ -275,7 +275,7 @@ static void send_o_table() {
 	int i;
 	ObjectInfo_t object;
 
-	// sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (cm)\tIR Dist (cm)\tWidth (cm)\tABS X\tABS Y\r\n");
+	// sprintf(str, "\r\nObject#\tAngle (deg)\tSound Dist (mm)\tIR Dist (mm)\tWidth (mm)\tABS X\tABS Y\r\n");
 	// uart_sendStr(str);
 
 	for(i = 0; i < obj_count; i++) {
@@ -302,7 +302,7 @@ static void read_loc() {
 	servo_move(angle);
 
 	double ir_distance = adc_get_dist(adc_read());
-	double sound_distance = ping_cycles_to_cm(ping_read());
+	double sound_distance = ping_cycles_to_mm(ping_read());
 
 	sensor_data[cur_index].s_dist = 	(float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
 	sensor_data[cur_index].ir_dist = 	(float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
@@ -336,8 +336,8 @@ static void convert_obj(ObjectInfo_t *object) {
 	// 1 116.9  27.54  39.06  5.58  12.45 -24.57
 	// 0 + 27.54 * cos(0 + )
 	
-	obj_pos.x = cur_pos.x + 10.0 * dc * cos((cur_pos.a + ac) * DEG_RAD);
-	obj_pos.y = cur_pos.y + 10.0 * dc * sin((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.x = cur_pos.x + dc * cos((cur_pos.a + ac) * DEG_RAD);
+	obj_pos.y = cur_pos.y + dc * sin((cur_pos.a + ac) * DEG_RAD);
 	obj_pos.a = 0.0;
 
 	// Set the midpoint angle to be the the corrected angle, with the angle moved back into the 1st and 2nd quadrants
