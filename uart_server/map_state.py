@@ -20,6 +20,12 @@ BUMPER_ARCS = {
     0x03:	(-10, 10)		# Both
 }
 
+# Ping Ahead only shows something on the map when it's this close to the CyBot's front
+PING_SHOW_RANGE_MM = 200
+
+# The ping points straight ahead, so its markers use the same narrow arc as a center bump
+PING_ARC = BUMPER_ARCS[0x03]
+
 # A scanned object this close to one we already know about is treated as the same object
 SAME_OBJECT_DISTANCE_MM = 50
 
@@ -75,6 +81,9 @@ class MapState:
 
     objects: list[ObjectInfo] = field(default_factory=list)
     bump_obstacles: list[BumpObstacle] = field(default_factory=list)
+
+    # Where the latest Ping Ahead found something close, only for showing on the map (empty when nothing was close)
+    ping_markers: list[BumpObstacle] = field(default_factory=list)
     borders: list[tuple[int, float, float]] = field(default_factory=list)
     destination: Pos | None = None
 
@@ -121,21 +130,39 @@ class MapState:
 
 
     def add_bump(self, bumper:int, contact_pose:Pos) -> None:
-        start, end = BUMPER_ARCS[bumper]
-
         # Obstacle centers sit just outside the CyBot's edge
         reach = CYBOT_RADIUS_MM + BUMP_OBSTACLE_RADIUS_MM
+
+        self.bump_obstacles.extend(self.__arc_markers(BUMPER_ARCS[bumper], reach, contact_pose))
+
+    def set_ping(self, distance_mm:float, ping_pose:Pos) -> None:
+        # Only the latest ping is shown, and only when something is close in front
+        if distance_mm > PING_SHOW_RANGE_MM:
+            self.ping_markers = []
+            return
+
+        # The ping measures from the CyBot's front, so the markers' near edges sit that far past it
+        reach = CYBOT_RADIUS_MM + distance_mm + BUMP_OBSTACLE_RADIUS_MM
+
+        self.ping_markers = self.__arc_markers(PING_ARC, reach, ping_pose)
+
+    def __arc_markers(self, arc:tuple[int, int], reach:float, pose:Pos) -> list[BumpObstacle]:
+        # Markers spread along an arc in front of the CyBot, with their centers reach away from its center
+        start, end = arc
+        markers = []
 
         for i in range(BUMP_MARKERS):
             # Spread the markers evenly from the start of the arc to the end
             bumper_angle = start + (end - start) * i / (BUMP_MARKERS - 1)
 
             # Bumper angles are negative to the left, but headings are positive counterclockwise (to the left)
-            world_angle = math.radians(contact_pose.a - bumper_angle)
+            world_angle = math.radians(pose.a - bumper_angle)
 
-            x = contact_pose.x + reach * math.cos(world_angle)
-            y = contact_pose.y + reach * math.sin(world_angle)
-            self.bump_obstacles.append(BumpObstacle(x, y))
+            x = pose.x + reach * math.cos(world_angle)
+            y = pose.y + reach * math.sin(world_angle)
+            markers.append(BumpObstacle(x, y))
+
+        return markers
 
 
     def add_border(self, border_type:int, x:float, y:float) -> None:

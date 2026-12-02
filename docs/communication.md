@@ -25,7 +25,7 @@ The Conductor sends the command in the second column. The CyBot sends the reply 
 | Get Objects | `[0x08]` | 1 | `[0x88] [Status] [Object list]` |
 | Get Distance in Front | `[0x09]` | 1 | `[0x89] [Status] [Distance in mm]` (float) |
 
-Status is one byte. The CyBot sends 0x00 when the command finishes and 0x01 if it fails. On failure, the reply ends after the status byte. Move To follows one leg of the route sent by Python. For Return Home, Python plans the route back and sends 0x04 for the final leg to (0, 0, 0). Map runs a fresh scan. Python then sends Get Objects and updates the GUI. Get Distance in Front uses the ping sensor with the servo at 90° and measures from the front of the CyBot.
+Status is one byte. The CyBot sends 0x00 when the command finishes and 0x01 if it fails. On failure, the reply ends after the status byte. Move To follows one leg of the route sent by Python. For Return Home, Python plans the route back and sends 0x04 for the final leg to (0, 0, 0). Map runs a fresh scan. Python then sends Get Objects and updates the GUI. Get Distance in Front takes a single ping with the servo at 90° and reports the distance from the front of the CyBot to the first object ahead.
 
 For example, to move forward 20 mm, the Conductor sends `01 14 00`. The CyBot replies with `81 00` when the move finishes.
 
@@ -62,9 +62,21 @@ Get Objects and Auto Scan Update use the same layout. Send a 2-byte unsigned cou
 
 The CyBot can start anywhere in the 417 cm × 202 cm testing area. Use its starting pose as the map's initial reference. Keep the map visible and its orientation fixed while the 34 cm CyBot marker moves and turns. Add objects as scans and bumper reports arrive. Draw no grid. Add a border to the map only after the border detector reports it.
 
+The map can zoom in on the CyBot with the + and − buttons, the = and - keys, or the scroll wheel. Each step doubles or halves the zoom, up to 16×. While zoomed in, the map stays centered on the CyBot and fills the plot area.
+
+Shade the parts of the map each Auto Scan Update has covered. Green means small and large objects are both reliable there, up to 60 cm from the sensor. Yellow means only large objects are reliable, from 60 cm to 1 m from the sensor. Leave the rest unshaded, including anything within 6 cm of the CyBot's edge, since the sensor can miss objects that close. The sensor can only see the first object in its beam, so leave the area behind each known object unshaded. A square stays at the best level any scan has given it.
+
+When the Conductor refuses a move, briefly show the attempted path as a red dashed line, with a red ring around each obstacle it would hit.
+
 ### Manual and Autonomous Modes
 
-Store the mode in the Python Conductor. Toggle Mode is a GUI action that updates the local state and displays the new mode. It sends no UART command. In manual mode, Forward and Backward send 20 mm movement commands, Left and Right send 45° turn commands, and Scan requests a fresh scan. After Scan succeeds, request Get Objects to update the map. In autonomous mode, Python picks the next destination from the map and sends Move To. It waits for the reply before sending the next move. When the operator switches to manual mode, Python stops sending new route commands and uses the GUI controls once the current command finishes.
+Store the mode in the Python Conductor. Toggle Mode is a GUI action that updates the local state and displays the new mode. It sends no UART command. In manual mode, Forward and Backward send movement commands using the step size field (20 mm by default), Left and Right send 45° turn commands, and Scan requests a fresh scan. After Scan succeeds, request Get Objects to update the map. Ping Ahead sends Get Distance in Front and shows the distance in the status bar.
+
+Before sending Forward, Backward, Go To, or Return Home, the Conductor checks the straight-line path against every known object and bump obstacle. It refuses the move if the CyBot's edge would come within 2 cm of an obstacle's edge. If the CyBot is already that close to an obstacle, moves that don't get any closer are still allowed. If every direction would get closer to one of these obstacles, they are ignored so the CyBot can always drive out, since drift can place a new object right next to it. In autonomous mode, Python picks the next destination from the map and sends Move To. It waits for the reply before sending the next move. When the operator switches to manual mode, Python stops sending new route commands and uses the GUI controls once the current command finishes.
+
+### Driving Forward Only
+
+The scanner, bumpers, and cliff sensors are all on the front, so the CyBot always drives forward to reach a new location. If the target is behind it, it turns to face the target first. A Backward command turns the CyBot around, drives forward, then turns back to its original heading. The CyBot only drives backward to fix a small overshoot of the target, or to back away from a bump or cliff.
 
 ### Bumper Contacts and Detours
 

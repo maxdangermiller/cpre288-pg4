@@ -50,6 +50,9 @@ SCANNED_AREA_COLORS = ListedColormap([
     (0.3, 0.8, 0.4, 0.35)		# Fully scanned (green)
 ])
 
+# Markers for something close in front from Ping Ahead (teal, to stand apart from the orange bump markers)
+PING_COLOR = "#00A0C0"
+
 BORDER_TYPE_COLORS = {
     0x01: "#620000",    # Black
     0x02: "#FF6464"     # White
@@ -161,8 +164,8 @@ class ConductorUI:
         self.homeBtn.place(x=195, y=430, width=110, height=40)
 
         # Move to object button
-        self.objMoveBtn = tk.Button(self.root, text="Move To Object", command=self.on_objMoveBtn)
-        self.objMoveBtn.place(x=115, y=490, width=110, height=40)
+        self.pingBtn = tk.Button(self.root, text="Ping Ahead", command=self.on_pingBtn)
+        self.pingBtn.place(x=115, y=490, width=110, height=40)
 
         # Zoom buttons, zooming in keeps the CyBot in the middle of the map
         self.zoomInBtn = tk.Button(self.root, text="+", command=self.on_zoomInBtn)
@@ -312,9 +315,9 @@ class ConductorUI:
             self.state.destination = Pos(0, 0, 0)
             self.__update_plot()
 
-    def on_objMoveBtn(self):
-        # TODO: Needs target detection and pathfinding
-        self.statusState.set("Move To Object isn't implemented yet")
+    def on_pingBtn(self):
+        # One ping straight ahead, the reply has the distance to the first object in front of the CyBot
+        self.send_manual(CyBotComms.encode_get_distance())
 
     def on_zoomInBtn(self, *args):
         self.set_zoom(self.zoom * ZOOM_STEP)
@@ -578,6 +581,8 @@ class ConductorUI:
             # [0x89] [Status] [Distance in mm]
             elif cmdId == 0x89:
                 self.statusState.set(f"Distance in front: {msg[2]:.0f} mm")
+                self.state.set_ping(msg[2], self.state.pose)
+                changed = True
 
         return changed
 
@@ -610,6 +615,10 @@ class ConductorUI:
         # Obstacles we only know about from bumping into them
         for bump in self.state.bump_obstacles:
             self.ax.add_patch(Circle((bump.x, bump.y), radius=bump.radius, color="#E08000", fill=True, zorder=10))
+
+        # Something close in front from the latest Ping Ahead, mostly see-through since it's only a reading
+        for marker in self.state.ping_markers:
+            self.ax.add_patch(Circle((marker.x, marker.y), radius=marker.radius, color=PING_COLOR, alpha=0.25, fill=True, zorder=9))
 
         # CyBot, with a line showing which way it's facing
         pose = self.state.pose

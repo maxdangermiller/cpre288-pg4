@@ -73,6 +73,7 @@ int main(void) {
  * @name Handle Manual Mode
  */
 static void handle_commands() {
+    double dist_ahead;      // Distance (mm) from the front of the CyBot to the first object ahead
 
     switch (cmd.cmd) {
         // Map
@@ -119,6 +120,12 @@ static void handle_commands() {
         // Return to start position
         case UART_CMD_OBJS:
             scan_uart_send();
+            break;
+
+        // Ping once straight ahead (servo at 90) and send the distance to the first object in front
+        case UART_CMD_DIST:
+            scan_ahead(&dist_ahead, 0);
+            uart_sendDist((float)dist_ahead);
             break;
 
         default:
