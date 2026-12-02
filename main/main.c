@@ -10,6 +10,7 @@
 #include "timer.h"
 #include "uart.h"
 #include "lcd.h"
+#include "cliff.h"
 
 
 static oi_t *cyBot;
@@ -35,6 +36,7 @@ int main(void) {
     uart_init();
     scan_init();
     move_init(&cyBot);
+    cliff_init(cyBot);
     
     running = true;
     
@@ -48,6 +50,8 @@ int main(void) {
         
         move_update();
         scan_update();
+        cliff_update();
+
         
         if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
             scan_start(last_mode);

@@ -237,13 +237,21 @@ void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
 /**
  * @brief UART Send Border
  * 
+ * @param type 0x01 for black, 0x02 for white
  * @param pos 
  */
-void uart_sendBorder(Pos_t pos) {
-	// Write the command and status bytes
-	send_byte(0x14);
+void uart_sendBorder(char type, Pos_t pos) {
+	// Write the command
+	send_byte(0x13);
+
+	// Write the type byte
+	send_byte(type);
 	
-	send_position(pos);
+	// Send only x and y, not angle
+	char arr[8];
+	float_to_bytes(pos.x, arr, 0);
+	float_to_bytes(pos.y, arr, 4);
+	send_bytes(arr, 8);
 }
 
 

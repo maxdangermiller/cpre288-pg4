@@ -54,7 +54,7 @@ void uart_sendObjs(ObjectInfo_t objs[], int len);
 void uart_sendObst(char bumper, Pos_t pos);
 void uart_sendAutoMove(Pos_t pos);
 void uart_sendAutoScan(ObjectInfo_t objs[], int len);
-void uart_sendBorder(Pos_t pos);
+void uart_sendBorder(char type, Pos_t pos);
 void uart_sendStr(const char *data);
 
 

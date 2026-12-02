@@ -38,12 +38,13 @@ The CyBot sends the update first. The Conductor replies with the listed ID and a
 | Obstacle Encountered | `[0x10] [Bumper] [X] [Y] [HEADING]` | `[0x90] [Status]` |
 | Auto Move Update | `[0x11] [X] [Y] [HEADING]` | `[0x91] [Status]` |
 | Auto Scan Update | `[0x12] [Object Count] [Object list]` | `[0x92] [Status]` |
-| Border Detected | `[0x13] [Border X] [Border Y]` (two floats in mm) | `[0x93] [Status]` |
+| Border Detected | `[0x13] [Border Type] [Border X] [Border Y]` (two floats in mm) | `[0x93] [Status]` |
 | String Message | `[0x14] [length (short)] [string]` | `[0x94] [Status]` |
 
 **Data specs:**
 - Bumper is one byte. Use 0x01 for left, 0x02 for right, and 0x03 for both. 
 - X, Y, and Heading are all 4 bytes each representing a float
+- Border Type is one byte. 0x01 for black, 0x02 for white
 
 The pose is where the CyBot was when it hit the obstacle. Auto Move Update reports the current pose during a move. Python replies with 0x00 to confirm it received the update or 0x01 if it could not process it. Since Python picks each destination, the update reports progress and the next move comes from a new command. Auto Scan Update can arrive without a request whenever the CyBot has new scan results.
 

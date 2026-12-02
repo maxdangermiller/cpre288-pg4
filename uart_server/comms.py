@@ -11,7 +11,7 @@ HEADER_SIZES = {
     0x10:	14,		# Obstacle Encountered
     0x11:	13,		# Auto Move Update
     0x12:	3,		# Auto Scan Update		[ID] [Count]
-    0x13:	9,		# Border Detected
+    0x13:	10,		# Border Detected
     0x81:	2,		# Move Relative reply	[ID] [Status]
     0x82:	2,		# Turn Relative reply
     0x83:	2,		# Move To reply
@@ -132,7 +132,7 @@ class CyBotComms:
         
         # [0x13] [Border X] [Border Y]
         if cmdId == 0x13:
-            return struct.unpack('<Bff', cmd)
+            return struct.unpack('<BBff', cmd)
 
         # [0x14] [length] [string]
         if cmdId == 0x14:

@@ -91,5 +91,5 @@ class MapState:
             self.bump_obstacles.append(BumpObstacle(x, y))
 
 
-    def add_border(self, x:float, y:float) -> None:
-        self.borders.append((x, y))
+    def add_border(self, border_type:int, x:float, y:float) -> None:
+        self.borders.append((border_type, x, y))
