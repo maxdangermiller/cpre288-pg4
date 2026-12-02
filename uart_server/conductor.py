@@ -34,6 +34,11 @@ MAX_MOVE_MM = 4000
 # How often to check for new messages from the CyBot
 TICK_MS = 100
 
+BORDER_TYPE_COLORS = {
+    0x01: "#620000",    # Black
+    0x02: "#FF6464"     # White
+}
+
 
 class ConductorUI:
     def __init__(self, root):
@@ -399,8 +404,9 @@ class ConductorUI:
 
             # [0x13] [Border X] [Border Y]
             elif cmdId == 0x13:
-                _, border_x, border_y = msg
-                self.state.add_border(border_x, border_y)
+                _, border_type, border_x, border_y = msg
+                print(msg)
+                self.state.add_border(border_type, border_x, border_y)
 
         return changed
 
@@ -464,7 +470,7 @@ class ConductorUI:
         self.ax.clear()
 
         # Border points
-        for border_x, border_y in self.state.borders:
+        for border_type, border_x, border_y in self.state.borders:
             self.ax.plot(border_x, border_y, marker='x', color="#C00000", markersize=8, zorder=5)
 
         # Scanned objects (length is the width, so the radius is half of it)

@@ -3,6 +3,9 @@
 
 #include "open_interface.h"
 
+void cliff_init(oi_t *cyBotPtr);
+void cliff_update();
+
 // print cliff readings from the latest open interface update
 void cliff_print(const oi_t *cyBot);
 
