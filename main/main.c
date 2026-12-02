@@ -55,6 +55,8 @@ int main(void) {
 
     button_event = 0;
 
+    lcd_printf("FINAL PROJECT\nPG4\n\nStarting...");
+
     while (running) {
         if (move_get_state() != MS_STOP && scan_get_mode() != SCAN_NONE) {
             last_mode = scan_get_mode();
@@ -64,8 +66,7 @@ int main(void) {
         move_update();
         scan_update();
         cliff_update();
-
-        
+ 
         if (move_get_state() == MS_STOP && last_mode != SCAN_NONE) {
             scan_start(last_mode);
             last_mode = SCAN_NONE;
@@ -91,28 +92,35 @@ static void handle_commands() {
     switch (cmd.cmd) {
         // Map
         case UART_CMD_MAP:
+            lcd_printf("FINAL PROJECT\nPG4\n\nMapping...");
             uart_sendResp(0x86, 0x00);
             if (!scan_update()) {
                 scan_start(SCAN_CONT);
             }
+            
             // scan_block();
             // scan_arround();
             break;
 
         // Move Relative
         case UART_CMD_MV_REL:
+            lcd_printf("FINAL PROJECT\nPG4\n\nMoving Forward...");
             move_forward(cmd.val1);
             uart_sendResp(0x80 | cmd.cmd, 0x00);
+            
             break;
 
         // Turn Relative
         case UART_CMD_TN_REL:
+            lcd_printf("FINAL PROJECT\nPG4\n\nTurning...");
             move_turn_rel(cmd.val1);
             uart_sendResp(0x80 | cmd.cmd, 0x00);
+            
             break;
 
         // Move to position
         case UART_CMD_MV_TO:
+            lcd_printf("FINAL PROJECT\nPG4\n\nMove to Position...");
             move_set_target_position(cmd.val1, cmd.val2);
             move_set_target_angle(cmd.val3);
             uart_sendResp(0x80 | cmd.cmd, 0x00);
@@ -120,23 +128,27 @@ static void handle_commands() {
 
         // Send current position
         case UART_CMD_POS:
+            lcd_printf("FINAL PROJECT\nPG4\n\nSending position...");
             uart_sendPos(move_get_current_pos());
 
             break;
 
         // Return to start position
         case UART_CMD_HOME:
+            lcd_printf("FINAL PROJECT\nPG4\n\nReturning home...");
             move_set_target(0, 0, 0);
             uart_sendResp(0x80 | cmd.cmd, 0x00);
             break;
         
         // Return to start position
         case UART_CMD_OBJS:
+            lcd_printf("FINAL PROJECT\nPG4\n\nReturning home...");
             scan_uart_send();
             break;
 
         // Ping once straight ahead (servo at 90) and send the distance to the first object in front
         case UART_CMD_DIST:
+            lcd_printf("FINAL PROJECT\nPG4\n\nScanning ahead...");
             scan_ahead(&dist_ahead, 0);
             uart_sendDist((float)dist_ahead);
             break;
