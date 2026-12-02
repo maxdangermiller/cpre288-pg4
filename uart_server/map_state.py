@@ -1,6 +1,7 @@
 """Everything the Conductor knows about the world, kept for drawing and future path finding"""
 import math
 from dataclasses import dataclass, field
+import numpy as np
 from comm_types import ObjectInfo, Pos
 
 # The CyBot is 34cm across
@@ -25,6 +26,37 @@ SAME_OBJECT_DISTANCE_MM = 50
 # Extra room to leave between the CyBot's edge and an obstacle's edge, since scans aren't exact
 PATH_MARGIN_MM = 20
 
+# Area covered by the scanned-area grid, the same as the Conductor's map limits
+SCAN_AREA_MIN_MM = -4200
+SCAN_AREA_MAX_MM = 4200
+
+# Size of one square in the scanned-area grid
+SCAN_CELL_MM = 50
+
+# The scan sensor sits this far ahead of the CyBot's center (CYBOT_S_DELTA in scan.h)
+SENSOR_OFFSET_MM = 100
+
+# How far from the sensor a scan can be trusted
+SENSOR_MIN_RANGE_MM = 60			# Anything closer than this is inaccurate
+SMALL_OBJECT_RANGE_MM = 600			# Small objects are only found this close
+LARGE_OBJECT_RANGE_MM = 1000		# Large objects are only found this close
+
+# The servo sweeps from 0 (right) to 180 (left) degrees, with 90 straight ahead
+SCAN_MIN_ANGLE = 0
+SCAN_MAX_ANGLE = 180
+
+# The ping sensor's beam is this wide, so anything inside it blocks the view behind it (tune on the real CyBot)
+SENSOR_BEAM_WIDTH_DEG = 10
+
+# How finely to trace the sweep when marking the grid
+SCAN_RAY_STEP_DEG = 1
+SCAN_RAY_STEP_MM = SCAN_CELL_MM / 2
+
+# How well each square of the grid has been scanned, a later scan can only raise this
+NOT_SCANNED = 0
+LARGE_OBJECTS_ONLY = 1
+FULLY_SCANNED = 2
+
 
 @dataclass
 class BumpObstacle:
@@ -42,6 +74,15 @@ class MapState:
     bump_obstacles: list[BumpObstacle] = field(default_factory=list)
     borders: list[tuple[int, float, float]] = field(default_factory=list)
     destination: Pos | None = None
+
+    # One square per SCAN_CELL_MM, rows go up in y and columns go up in x, holding NOT_SCANNED, LARGE_OBJECTS_ONLY, or FULLY_SCANNED
+    scanned_area: np.ndarray = field(default_factory=lambda: np.full(
+        (
+            int((SCAN_AREA_MAX_MM - SCAN_AREA_MIN_MM) / SCAN_CELL_MM),
+            int((SCAN_AREA_MAX_MM - SCAN_AREA_MIN_MM) / SCAN_CELL_MM)
+        ),
+        NOT_SCANNED
+    ))
 
     def clear_objects_ahead(self, bot) -> None:
         # Remove objects that would reliably be scanned by a new scan
@@ -98,8 +139,7 @@ class MapState:
         self.borders.append((border_type, x, y))
 
 
-    def find_path_collisions(self, start_x:float, start_y:float, end_x:float, end_y:float) -> list[tuple[float, float, float]]:
-        # Returns every obstacle the path would hit as (x, y, radius), an empty list means the path is clear
+    def all_obstacles(self) -> list[tuple[float, float, float]]:
         # Every obstacle we know about as (x, y, radius), scanned objects' length is their width
         obstacles = []
 
@@ -109,9 +149,13 @@ class MapState:
         for bump in self.bump_obstacles:
             obstacles.append((bump.x, bump.y, bump.radius))
 
+        return obstacles
+
+    def find_path_collisions(self, start_x:float, start_y:float, end_x:float, end_y:float) -> list[tuple[float, float, float]]:
+        # Returns every obstacle the path would hit as (x, y, radius), an empty list means the path is clear
         collisions = []
 
-        for obstacle_x, obstacle_y, obstacle_radius in obstacles:
+        for obstacle_x, obstacle_y, obstacle_radius in self.all_obstacles():
             # The CyBot's center has to stay this far from the obstacle's center
             clearance = CYBOT_RADIUS_MM + obstacle_radius + PATH_MARGIN_MM
 
@@ -141,3 +185,80 @@ class MapState:
         closest_y = start_y + along * path_y
 
         return math.hypot(x - closest_x, y - closest_y)
+
+
+    def add_scan(self, scan_pose:Pos) -> None:
+        # Mark everything one sweep from scan_pose could see, call this after the sweep's objects are added
+        heading = math.radians(scan_pose.a)
+        sensor_x = scan_pose.x + SENSOR_OFFSET_MM * math.cos(heading)
+        sensor_y = scan_pose.y + SENSOR_OFFSET_MM * math.sin(heading)
+
+        obstacles = self.all_obstacles()
+        beam_half_width = SENSOR_BEAM_WIDTH_DEG // 2
+
+        # How far a thin ray at each sweep angle goes before it hits something, including the edges of the beam past each end of the sweep
+        hit_distances = {}
+        for sweep_angle in range(SCAN_MIN_ANGLE - beam_half_width, SCAN_MAX_ANGLE + beam_half_width + 1, SCAN_RAY_STEP_DEG):
+            ray_x, ray_y = self.__ray_direction(heading, sweep_angle)
+            hit_distances[sweep_angle] = self.__distance_to_first_obstacle(sensor_x, sensor_y, ray_x, ray_y, obstacles)
+
+        for sweep_angle in range(SCAN_MIN_ANGLE, SCAN_MAX_ANGLE + 1, SCAN_RAY_STEP_DEG):
+            ray_x, ray_y = self.__ray_direction(heading, sweep_angle)
+
+            # The sensor can't see past the first thing anywhere in its beam
+            beam_hit_distance = math.inf
+            for beam_angle in range(sweep_angle - beam_half_width, sweep_angle + beam_half_width + 1, SCAN_RAY_STEP_DEG):
+                beam_hit_distance = min(beam_hit_distance, hit_distances[beam_angle])
+
+            ray_length = min(LARGE_OBJECT_RANGE_MM, beam_hit_distance)
+
+            distance = SENSOR_MIN_RANGE_MM
+            while distance <= ray_length:
+                if distance <= SMALL_OBJECT_RANGE_MM:
+                    level = FULLY_SCANNED
+                else:
+                    level = LARGE_OBJECTS_ONLY
+
+                self.__mark_scanned(sensor_x + distance * ray_x, sensor_y + distance * ray_y, level)
+                distance += SCAN_RAY_STEP_MM
+
+    def __ray_direction(self, heading:float, sweep_angle:int) -> tuple[float, float]:
+        # 90 is straight ahead and counterclockwise is positive, so 0 points right and 180 points left
+        ray_angle = heading + math.radians(sweep_angle - 90)
+        return math.cos(ray_angle), math.sin(ray_angle)
+
+    def __distance_to_first_obstacle(self, x:float, y:float, ray_x:float, ray_y:float, obstacles:list[tuple[float, float, float]]) -> float:
+        # How far a ray from (x, y) pointing along (ray_x, ray_y) goes before it hits an obstacle's edge
+        nearest = math.inf
+
+        for obstacle_x, obstacle_y, obstacle_radius in obstacles:
+            to_x = obstacle_x - x
+            to_y = obstacle_y - y
+
+            # How far along the ray the obstacle's center is, behind the sensor doesn't count
+            along = to_x * ray_x + to_y * ray_y
+            if along <= 0:
+                continue
+
+            # How far the obstacle's center is from the ray, too far means the ray misses it
+            off_ray_squared = (to_x ** 2 + to_y ** 2) - along ** 2
+            if off_ray_squared > obstacle_radius ** 2:
+                continue
+
+            # Step back from the center's spot on the ray to where the ray first touches the edge
+            hit_distance = along - math.sqrt(obstacle_radius ** 2 - off_ray_squared)
+            nearest = min(nearest, max(0, hit_distance))
+
+        return nearest
+
+    def __mark_scanned(self, x:float, y:float, level:int) -> None:
+        column = int((x - SCAN_AREA_MIN_MM) // SCAN_CELL_MM)
+        row = int((y - SCAN_AREA_MIN_MM) // SCAN_CELL_MM)
+
+        # Points off the map aren't kept
+        rows, columns = self.scanned_area.shape
+        if not (0 <= row < rows and 0 <= column < columns):
+            return
+
+        # A worse view of a square never undoes a better one
+        self.scanned_area[row, column] = max(self.scanned_area[row, column], level)

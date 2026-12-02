@@ -3,13 +3,14 @@ from collections.abc import Callable
 import math
 import tkinter as tk
 from matplotlib.patches import Circle
+from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from cybot_uart import CybotUART
 from comm_types import Pos
 from comms import CyBotComms, STATUS_FAILED
-from map_state import MapState, CYBOT_RADIUS_MM
+from map_state import MapState, CYBOT_RADIUS_MM, SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM, NOT_SCANNED, FULLY_SCANNED
 
 # CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
 CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
@@ -41,6 +42,13 @@ TICK_MS = 100
 
 # How long a blocked path and what it would have hit stay on the map
 COLLISION_DISPLAY_MS = 2000
+
+# Scanned-area colors, in order NOT_SCANNED, LARGE_OBJECTS_ONLY, FULLY_SCANNED (not scanned is see-through)
+SCANNED_AREA_COLORS = ListedColormap([
+    (1.0, 1.0, 1.0, 0.0),		# Not scanned
+    (1.0, 0.85, 0.3, 0.35),		# Large objects only (yellow)
+    (0.3, 0.8, 0.4, 0.35)		# Fully scanned (green)
+])
 
 BORDER_TYPE_COLORS = {
     0x01: "#620000",    # Black
@@ -501,6 +509,12 @@ class ConductorUI:
                 self.state.clear_objects_ahead(self.state.pose)
                 self.state.add_objects(objs)
 
+                # Every object knows where the sweep was done from, with none, the CyBot hasn't moved since
+                if len(objs) > 0:
+                    self.state.add_scan(objs[0].scan_pos)
+                else:
+                    self.state.add_scan(self.state.pose)
+
             # [0x13] [Border X] [Border Y]
             elif cmdId == 0x13:
                 _, border_type, border_x, border_y = msg
@@ -572,6 +586,18 @@ class ConductorUI:
 
     def __update_plot(self):
         self.ax.clear()
+
+        # Where we've scanned, under everything else (origin='lower' puts row 0 at the bottom, like y)
+        self.ax.imshow(
+            self.state.scanned_area,
+            cmap=SCANNED_AREA_COLORS,
+            vmin=NOT_SCANNED,
+            vmax=FULLY_SCANNED,
+            origin='lower',
+            extent=(SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM, SCAN_AREA_MIN_MM, SCAN_AREA_MAX_MM),
+            interpolation='nearest',
+            zorder=0
+        )
 
         # Border points
         for border_type, border_x, border_y in self.state.borders:

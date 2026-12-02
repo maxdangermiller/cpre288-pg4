@@ -141,10 +141,12 @@ class FakeCyBot:
         elif cmdId == 0x05:
             self.__send(bytes([0x85, STATUS_SUCCESS]) + self.pose.encode())
 
-        # [0x06] -> [0x86] [Status]
+        # [0x06] -> [0x86] [Status], then [0x12] once the sweep is done
         elif cmdId == 0x06:
-            time.sleep(MOVE_DELAY)
+            # Like the real CyBot, reply right away and send an Auto Scan Update when the sweep finishes
             self.__reply_success(cmdId)
+            time.sleep(MOVE_DELAY)
+            self.send_scan_update()
 
         # [0x08] -> [0x88] [Status] [Object list]
         elif cmdId == 0x08:
@@ -198,6 +200,8 @@ class FakeCyBot:
         out = bytearray(struct.pack('<H', len(FAKE_OBJECTS)))
 
         for obj in FAKE_OBJECTS:
+            # Like the real CyBot, each object says where the CyBot was when it was scanned
+            obj.scan_pos = Pos(self.pose.x, self.pose.y, self.pose.a)
             out.extend(obj.encode())
 
         return bytes(out)
