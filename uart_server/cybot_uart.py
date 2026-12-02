@@ -13,7 +13,8 @@ REPLY_TIMEOUTS_S = {
     0x05:	5,		# Get Position
     0x06:	30,		# Map (Scan)
     0x08:	5,		# Get Objects
-    0x09:	5		# Get Distance in Front
+    0x09:	5,		# Get Distance in Front
+    0x67:   5       # Arrived  
 }
 
 
@@ -83,7 +84,11 @@ class CybotUART:
         self.busy = True
 
         # The reply ID is the command ID + 0x80
-        self.expected_reply = cmd[0] + 0x80
+
+        if (cmd[0] == 0x67):
+            self.expected_reply = 0x96
+        else:
+            self.expected_reply = cmd[0] + 0x80
         self.reply_deadline = time.monotonic() + REPLY_TIMEOUTS_S[cmd[0]]
 
         self.__send_bytes(cmd)

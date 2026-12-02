@@ -108,7 +108,27 @@ class MapState:
                 # remove obj print(f"{var}")
                 # print("Removing object at " f"{obj.pos.x}" ", " f"{obj.pos.y}")
                 self.objects.remove(obj)
-            
+
+    def attempt_man_clear(self, x: float, y: float) -> bool:
+        for obj in reversed(self.objects):
+            if abs(obj.pos.x - x) > obj.length:
+                continue
+            if abs(obj.pos.y - y) > obj.length:
+                continue
+
+            self.objects.remove(obj)
+            return True
+        
+        for obj in reversed(self.bump_obstacles):
+            if abs(obj.x - x) > obj.radius:
+                continue
+            if abs(obj.y - y) > obj.radius:
+                continue
+
+            self.bump_obstacles.remove(obj)
+            return True
+        
+        return False
 
     def add_objects(self, new_objects:list[ObjectInfo]) -> None:
         for obj in new_objects:

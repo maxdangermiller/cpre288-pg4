@@ -178,7 +178,7 @@ class ConductorUI:
 
         # Mark as arrived button 
         self.arrivedBtn = tk.Button(self.root, text="Mark as Arrived", command=self.on_arrivedBtn)
-        self.modeBtn.place(x=85, y=730, width=170, height=30)
+        self.arrivedBtn.place(x=85, y=730, width=170, height=30)
 
     def __setup_fields(self):
         # Create a variable text for the mode label
@@ -351,6 +351,10 @@ class ConductorUI:
         
         # Even though this shouldn't be possible, it makes pylance happy, so it's here
         if event.xdata is None or event.ydata is None:
+            return
+
+        if self.state.attempt_man_clear(event.xdata, event.ydata):
+            self.__update_plot()
             return
         
         # x=data and y-data are already in map units (mm)
@@ -594,7 +598,6 @@ class ConductorUI:
             # [0x96] 
             elif cmdId == 0x96:
                 self.statusState.set("Food delivered successfully")
-                self.state.set_ping(msg[2], self.state.pose)
                 changed = True
 
         return changed
