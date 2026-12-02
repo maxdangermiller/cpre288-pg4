@@ -76,11 +76,6 @@ static void spin(double target);
 static void halt();
 
 static int handle_avoid();
-static int is_avoiding();
-static int has_collided_left();
-static int has_collided_right();
-static int has_collided();
-static void start_avoid();
 
 
 // #pragma region Base_User_Functions
@@ -460,85 +455,22 @@ static void halt() {
  * @return int 
  */
 static int handle_avoid() {
-	if (has_collided() && avoid_state == AS_NONE) {
+	char bump = ((cyBot->bumpLeft & 1) * 0x01) + ((cyBot->bumpRight & 1) * 0x02);
+
+	if (bump && avoid_state == AS_NONE) {
 		avoid_state = AS_AVOID;
 		move_backward(20);
 
-		short bump = ((cyBot->bumpLeft & 1) * 0x01) + ((cyBot->bumpRight & 1) * 0x02);
 
 		uart_sendObst(bump, cur_pos);
 
 		return 1;
 	}
-	else if (!has_collided() && avoid_state != AS_NONE) {
+	else if (!bump && avoid_state != AS_NONE) {
 		avoid_state = AS_NONE;
 		return -1;
 	}
 	return 0;
-}
-
-/**
- * @brief Check if we're currently avoiding
- * 
- * @return move_state value if we are avoiding, otherwise return 0 
- */
-static int is_avoiding() {
-	if (avoid_state == AS_AVOID_LEFT || avoid_state == AS_AVOID_RIGHT) {
-		return avoid_state;
-	}
-	return 0;
-}
-
-/**
- * @name Has Collided on the left side
- * @returns if the left has collided
- */
-static int has_collided_left() {
-	return cyBot->bumpLeft;
-}
-
-
-/**
- * @name Has Collided on the right side
- * @returns if the right has collided
- */
-static int has_collided_right() {
-	return cyBot->bumpRight;
-}
-
-
-/**
- * @name Has Collided on either side
- * @returns if the has collided
- */
-static int has_collided() {
-	return has_collided_left() || has_collided_right();
-}
-
-
-/**
- * @name Avoid obstacle
- * @param cyBot
- */
-static void start_avoid() {
-
-	// If right is triggered or if both are triggered
-	if (has_collided_right()) {
-		move_abort();
-
-		avoid_state = AS_AVOID_RIGHT;
-		avoid_phase = AP_BACK;
-	}
-
-	// If left is triggered
-	else if (has_collided_left()) {
-		move_abort();
-
-		avoid_state = AS_AVOID_LEFT;
-		avoid_phase = AP_BACK;
-	}
-
-	// Otherwise nothing was triggered so do nothing
 }
 
 
