@@ -3,16 +3,11 @@
 
 #include "open_interface.h"
 
+// Cliff sensor initialize function
 void cliff_init(oi_t *cyBotPtr);
+
+// Cliff sensor update function. 
+// Call as much as possible.
 void cliff_update();
-
-// print cliff readings from the latest open interface update
-void cliff_print(const oi_t *cyBot);
-
-// return true if any sensor reports a cliff
-bool cliff_detector(const oi_t *cyBot);
-
-// show one cliff flag per line on the lcd
-void cliff_print_lcd(const oi_t *cyBot);
 
 #endif

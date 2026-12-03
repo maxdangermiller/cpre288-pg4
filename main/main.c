@@ -14,11 +14,10 @@
 #include "button.h"
 
 
+// Static state vars
 static oi_t *cyBot;
-
 static int running;
 static UART_Msg_t cmd;
-
 static ScanMode_t last_mode = SCAN_NONE;
 
 
@@ -30,6 +29,7 @@ extern volatile int button_event;
 static void handle_commands();
 
 int main(void) {
+    // Initialize what's needed to display to the LCD
     timer_init();
     lcd_init();
 

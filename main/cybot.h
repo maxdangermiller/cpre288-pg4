@@ -1,3 +1,9 @@
+/**
+ * @file cybot.h
+ * @author Max Miller
+ * @brief   Defines which CyBot we are using 
+ *          so each file that has a calibration can use the correct one
+ */
 
 // #define USE_CYBOT_01
 // #define USE_CYBOT_03
