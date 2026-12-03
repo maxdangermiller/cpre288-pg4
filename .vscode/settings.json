@@ -10,6 +10,7 @@
         "NVIC",
         "PORTB",
         "RCGCGPIO",
-        "RCGCUART"
+        "RCGCUART",
+        "Vanier"
     ]
 }

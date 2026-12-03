@@ -92,6 +92,16 @@ void adc_init(void) {
     ADC0_ACTSS_R |= ADC_ACTSS_ASEN3;        // enable Sample Sequencer 3 (step 7)
 }
 
+
+/**
+ * @brief Compares two numbers. Similar to compareTo() in Java
+ * Was used by adc_read(), but it's now deprecated
+ * @deprecated
+ * 
+ * @param a number 1
+ * @param b number 2
+ * @return a < b: -1,   a > b: 1, a == b: 0
+ */
 static int compare_ints(const void *a, const void *b) {
     int arg1 = *(const int *)a;
     int arg2 = *(const int *)b;
@@ -116,15 +126,18 @@ int adc_read(void) {
     for (i = 0; i < 64; i++) {
         ADC0_PSSI_R |= ADC_PSSI_SS3; // trigger conversion in SS3
 
+        // Wait for sample sequencer conversion to be ready
         while((ADC0_RIS_R & ADC_PSSI_SS3) == 0);
 
-        // d[i] = ADC0_SSFIFO0_R;
+        // Add this sample to the total
         t += ADC0_SSFIFO3_R;
 
+        // Clear the interrupt
         ADC0_ISC_R |= ADC_ISC_IN3;
-        // timer_waitMicros(10);
     }
 
+    // Old method of cleaning data was using a sort and then pruning samples, 
+    // but the total method is more reliable, so we're now using that instead
     // qsort(d, 64, sizeof(int), compare_ints);
 
     return t / 64;
@@ -135,17 +148,21 @@ int adc_read(void) {
  * @brief Get Distance conversion for IR
  * 
  * @param ir_dist measured IR distance (0-4095)
- * @return float distance (mm)
+ * @return float distance (mm), or -1.0 if out of reliable range
  */
 float adc_get_dist(float ir_dist) {
-    // dist = a*ir_dist^b
+    // If the distance is less than 5.0, 
+    // then it is out of the reliable range, so return -1.0
     if (fabs(ir_dist) <= 5.0) {
         return -1.0;
     }
+    // dist = a * ir_dist^b
     return IR_DIST_A_COF * pow(ir_dist, IR_DIST_B_COF) * MM_PER_CM;
 }
 
 
+// We don't need these dependencies in adc unless we are calibrating
+// So the EN_CALIBRATE macro in adc.h must be uncommented if we want adc_calibrate to be defined
 #ifdef EN_CALIBRATE
 
 #include "button.h"
@@ -155,22 +172,30 @@ float adc_get_dist(float ir_dist) {
 #include "scan.h"
 #include "ping.h"
 
+// Since the calibration relies on the buttons, 
+// we need to get the interrupt flag for it from button.h
 extern volatile int button_event;
 
 /**
  * Calibrate IR Distance
  */
-void adc_calibrate() {
+void adc_calibrate(void) {
     #define DIST_COUNT 10        // Distances
     #define SAMP_COUNT 5         // Samples
 
+    // Array to store each of the samples we collet
     static SensorData_t calibration_data[DIST_COUNT * SAMP_COUNT];
 
+    // String for sending info over uart
     static char str[50];
+
+    // Floats to store the ping and IR distances
     float sound, ir;
 
+    // Iterators for loops
     int i,j;
 
+    // Initialize everything we require for this function in case it hadn't already been done  
     uart_init();
     timer_init();
     lcd_init();
@@ -179,49 +204,69 @@ void adc_calibrate() {
     servo_init();
     ping_init();
 
+    // Let the UART client know that we're starting the IR Calibration
     sprintf(str, "\r\nStarting IR Calibration\r\n\r\n");
     uart_sendStr(str);
     
+    // Set servo to point straight ahead
     servo_move(90.0);
 
+    // Loop through each of the distance samples
     for (i = 0; i < DIST_COUNT; i++) {
+        // Send instruction to the UART Client
         uart_sendStr("\r\nPlace IR Sensor At a new distance between 9cm and 50cm (press and button to measure)\r\n");
 
+        // While no buttons have been pressed
         while (!button_event) {
-            // Calibrate in cm so new curves match the existing IR_DIST coefficients
+            // We switched everything to mm, but for calibration do it in CM to retain existing coefficients
+            
+            // Get the current ping distance
             sound = ping_cycles_to_mm(ping_read()) / MM_PER_CM;
 
+            // Display the ping distance on the display and the sample number
             lcd_printf("Cur Dist of %6.2lfcm\n\nSample #%1d", sound, i+1);
 
+            // Send the distance to the UART client
+            // Uses the carriage return to write over the previous line
             sprintf(str, "\rCurrently measuring distance of %6.2lfcm", sound);
             uart_sendStr(str);
         }
 
+        // Send a new line to the UART client
         uart_sendStr("\r\n");
 
 
+        // Read the IR sensor SAMP_COUNT number of times
         for (j = 0; j < SAMP_COUNT; j++) {
+            // Store each sample in the calibration_data for external regression
             calibration_data[SAMP_COUNT * i + j].ir_dist = adc_read();
             calibration_data[SAMP_COUNT * i + j].s_dist = ping_cycles_to_mm(ping_read()) / MM_PER_CM;
         }
 
         timer_waitMillis(50); // Debounce
+
+        // Reset button press flag so we're ready for the next sample
         button_event = 0;
     }
 
+    // Show "DONE" on the LCD
     lcd_printf("DONE\n");
 
+    // Let the uart client know that we're done
     sprintf(str, "All Data Collected. Sending Data in csv format.\r\n\r\n");
     uart_sendStr(str);
 
+    // Send over csv format header
     sprintf(str, "sample #,ir,sound\r\n");
     uart_sendStr(str);
 
+    // Send over csv formatted data
     for (i = 0; i < DIST_COUNT * SAMP_COUNT; i++) {
         sprintf(str, "%2d, %4d, %6.1f\r\n", i, calibration_data[i].ir_dist, calibration_data[i].s_dist);
         uart_sendStr(str);
     }
 
+    // Now send the sound column to UART (used for Vanier Analysis regression)
     uart_sendStr("sound\r\n");
 
     for (i = 0; i < DIST_COUNT * SAMP_COUNT; i++) {
@@ -229,6 +274,7 @@ void adc_calibrate() {
         uart_sendStr(str);
     }
 
+    // Finally send the IR column to UART (used for Vanier Analysis regression)
     uart_sendStr("IR\r\n");
 
     for (i = 0; i < DIST_COUNT * SAMP_COUNT; i++) {
@@ -236,6 +282,7 @@ void adc_calibrate() {
         uart_sendStr(str);
     }
 
+    // Send a final finished message to uart
     sprintf(str, "\r\nCalibration Finished.\r\n");
     uart_sendStr(str);
 

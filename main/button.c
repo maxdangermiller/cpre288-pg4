@@ -9,12 +9,12 @@
 
 
 
-//The buttons are on PORTE 3:0
+// The buttons are on PORTE 3:0
 // GPIO_PORTE_DATA_R -- Name of the memory mapped register for GPIO Port E, 
 // which is connected to the push buttons
 #include "button.h"
 
-// Global varibles
+// Global variables used for button events
 volatile int button_event;
 volatile int button_num;
 
@@ -54,6 +54,7 @@ void button_init() {
     // See: https://class.ece.iastate.edu/cpre288/resources/docs/Tiva_TM4C123GH6PM_datasheet.pdf#page=682
     GPIO_PORTE_DEN_R |= (0b1111);
 
+    // Configure the button interrupts
     init_button_interrupts();
 
     initialized = 1;
@@ -61,10 +62,11 @@ void button_init() {
 
 
 /**
- * Initialize and configure PORTE interupts
+ * Initialize and configure PORTE interrupts
  */
 static void init_button_interrupts() {
 
+    // We are using pins 0-3, so this bitmask represents those bits
     const unsigned int pin_bitmask = 0b1111;
 
     // 1) Mask the bits for pins 0-3
@@ -104,7 +106,10 @@ void gpioe_handler() {
     // Clear interrupt status register
     GPIO_PORTE_ICR_R = 0b1111;
 
+    // Set the event flag to true
     button_event = true;
+
+    // Set the event number to the rightmost button number that is pressed
     button_num = button_getButton();
 }
 
