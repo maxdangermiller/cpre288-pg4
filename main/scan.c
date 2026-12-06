@@ -53,6 +53,13 @@ void scan_start(ScanMode_t mode) {
 }
 
 /**
+ * @brief Stop scanning by setting the mode to SCAN_NONE
+ */
+void scan_stop() {
+	scan_mode = SCAN_NONE;
+}
+
+/**
  * @brief Do the next scan interval
  * @returns 1 if successful
  */
@@ -74,7 +81,7 @@ int scan_update() {
 
 		clean_data(sensor_data, SCAN_STEPS);
 		scan_find_objs();
-		lcd_printf("OBJECTS: %d", obj_count);
+		lcd_printf("FINAL PROJECT\nPG4\n\nOBJECTS: %d", obj_count);
 		uart_sendAutoScan(objects, obj_count);
 
 		cur_index = 0;
@@ -95,7 +102,7 @@ void scan_block() {
 	while (scan_update());
 }
 
-void scan_arround() {
+void scan_around() {
 	scan_block();
 	move_turn_rel(72.0);
 	move_block();

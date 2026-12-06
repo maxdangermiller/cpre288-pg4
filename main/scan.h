@@ -68,12 +68,19 @@ typedef enum ScanMode {
 } ScanMode_t;
 
 void scan_init();
+
 void scan_start(ScanMode_t mode);
+void scan_stop();
+
 int scan_update();
+
 void scan_block();
-void scan_arround();
+void scan_around();
+
 void scan_ahead(double *dist_ahead);
+
 void scan_uart_send();
+
 ScanMode_t scan_get_mode();
 
 #endif
