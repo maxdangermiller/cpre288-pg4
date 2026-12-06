@@ -67,20 +67,56 @@ typedef enum ScanMode {
 	SCAN_CONT					// Scan continuously
 } ScanMode_t;
 
+/**
+ * @brief Initialize IR, Ping, and servo for scanning
+ */
 void scan_init();
 
+/**
+ * Do scan on CyBot and save the data
+ * @param sensor_data
+ */
 void scan_start(ScanMode_t mode);
+
+/**
+ * @brief Stop scanning by setting the mode to SCAN_NONE
+ */
 void scan_stop();
 
+/**
+ * @brief Do the next scan interval
+ * @pre scan_init() was called
+ * @returns 1 if successful, 0 if we aren't scanning
+ */
 int scan_update();
 
+/**
+ * @brief Blocking scan function (i.e. won't exit until full scan is complete)
+ * @pre scan_init() was called
+ */
 void scan_block();
+
+/**
+ * @brief Do a 360 degree scan in 5 sections
+ * @note not currently used, but left here in case we might want to use it in the future
+ */
 void scan_around();
 
+/**
+ * @brief Do scan on CyBot for only the angle directly ahead and return the sound data
+ * @param dist_ahead to do a parameterized return with
+ */
 void scan_ahead(double *dist_ahead);
 
+/**
+ * @brief Send data that the server expects after a complete scan
+ */
 void scan_uart_send();
 
+/**
+ * @brief Get the current scan mode
+ * @returns the current mode 
+ */
 ScanMode_t scan_get_mode();
 
 #endif

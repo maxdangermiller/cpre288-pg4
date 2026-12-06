@@ -12,21 +12,19 @@
 #include "clean_data.h"
 
 
-static SensorData_t sensor_data[SCAN_STEPS];
-static ObjectInfo_t objects[MAX_OBJECTS];
-static ScanMode_t scan_mode;
-static char str[50];
-static int cur_index = 0;
-static int obj_count = 0;
+// Global internal variables
+static SensorData_t sensor_data[SCAN_STEPS];		// Stores all the sensor data in the current scan
+static ObjectInfo_t objects[MAX_OBJECTS];			// Stores objects found in the last scan
+static ScanMode_t scan_mode;						// Stores the current scan mode
+static char str[50];								// Used to build strings to send to UART
+static int cur_index = 0;							// Stores the current scanning index
+static int obj_count = 0;							// Stores object count of the last scan
 
 
-static void send_d_table();
-
+// Functional Prototypes
 static int scan_find_objs();
 static int scan_get_smallest();
-
 static void send_o_table();
-
 static void read_loc();
 static void convert_obj(ObjectInfo_t *object);
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section);
@@ -37,6 +35,7 @@ static float get_linear_size(SensorDataSection_t *data_section);
  * @brief Initialize IR, Ping, and servo for scanning
  */
 void scan_init() {
+	// All of these are required to make the scanning work
 	adc_init();
     ping_init();
     servo_init();
@@ -48,20 +47,21 @@ void scan_init() {
  * @param sensor_data
  */
 void scan_start(ScanMode_t mode) {
-	cur_index = 0;
-	scan_mode = mode;
+	cur_index = 0;					// Reset the index
+	scan_mode = mode;				// Set the scan mode
 }
 
 /**
  * @brief Stop scanning by setting the mode to SCAN_NONE
  */
 void scan_stop() {
-	scan_mode = SCAN_NONE;
+	scan_mode = SCAN_NONE;			// Set the scan mode to NONE (aka stop the scan)
 }
 
 /**
  * @brief Do the next scan interval
- * @returns 1 if successful
+ * @pre scan_init() was called
+ * @returns 1 if successful, 0 if we aren't scanning
  */
 int scan_update() {
 	// If we aren't scanning don't update
@@ -69,6 +69,7 @@ int scan_update() {
 		return 0;
 	}
 
+	// Read at the current angle
 	read_loc();
 	
 	// If increasing the cur_index is out of bounds, reset the index
@@ -79,13 +80,13 @@ int scan_update() {
 			scan_mode = SCAN_NONE;
 		}
 
-		clean_data(sensor_data, SCAN_STEPS);
-		scan_find_objs();
-		lcd_printf("FINAL PROJECT\nPG4\n\nOBJECTS: %d", obj_count);
-		uart_sendAutoScan(objects, obj_count);
-
-		cur_index = 0;
-
+		
+		clean_data(sensor_data, SCAN_STEPS);							// Clean full data set
+		scan_find_objs();												// Identify objects from cleaned data set
+		lcd_printf("FINAL PROJECT\nPG4\n\nOBJECTS: %d", obj_count);		// Show the object count on the LCD 
+		uart_sendAutoScan(objects, obj_count);							// Send the objects found to The Conductor in auto mode
+		
+		cur_index = 0;													// Reset the scan index
 	}
 
 	// We made it through, so we successfully read the sensor interval
@@ -93,52 +94,56 @@ int scan_update() {
 }
 
 /**
- * Blocking scan function (i.e. won't exit until full scan is complete)
+ * @brief Blocking scan function (i.e. won't exit until full scan is complete)
+ * @pre scan_init() was called
  */
 void scan_block() {
+	// Set the scan to do a singular scan, starting at the first index
 	cur_index = 0;
 	scan_mode = SCAN_ONCE;
 
+	// Keep updating until the scan is complete
 	while (scan_update());
 }
 
+
+/**
+ * @brief Do a 360 degree scan in 5 sections
+ * @note not currently used, but left here in case we might want to use it in the future
+ */
 void scan_around() {
-	scan_block();
-	move_turn_rel(72.0);
-	move_block();
-	
-	scan_block();
-	move_turn_rel(72.0);
-	move_block();
+	scan_block();			// Complete a full scan at 0 degrees
+	move_turn_rel(72.0);	// Tell the CyBot to turn 72 degrees
+	move_block();			// Keep moving until the rotation is complete
 
-	scan_block();
-	move_turn_rel(72.0);
-	move_block();
+	scan_block();			// Complete a full scan at 72 degrees
+	move_turn_rel(72.0);	// Tell the CyBot to turn 72 degrees
+	move_block();			// Keep moving until the rotation is complete
 
-	scan_block();
-	move_turn_rel(72.0);
-	move_block();
+	scan_block();			// Complete a full scan at 144 degrees
+	move_turn_rel(72.0);	// Tell the CyBot to turn 72 degrees
+	move_block();			// Keep moving until the rotation is complete
 
-	scan_block();
-	move_turn_rel(72.0);
-	move_block();
+	scan_block();			// Complete a full scan at 216 degrees
+	move_turn_rel(72.0);	// Tell the CyBot to turn 72 degrees
+	move_block();			// Keep moving until the rotation is complete
 
-	scan_block();
-	move_turn_rel(72.0);
-	move_block();
+	scan_block();			// Complete a full scan at 288 degrees
+	move_turn_rel(72.0);	// Tell the CyBot to turn 72 degrees
+	move_block();			// Keep moving until the rotation is complete
+
 }
 
 /**
- * Do scan on CyBot for only the angle directly ahead and return the sound data
- * @param sensor_data
+ * @brief Do scan on CyBot for only the angle directly ahead and return the sound data
+ * @param dist_ahead to do a parameterized return with
  */
-void scan_ahead(double *dist_ahead) {
-
-	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);
-
-	float sound_d = ping_cycles_to_mm(ping_read());
+void scan_ahead(double* dist_ahead) {
+	servo_move((MAX_ANGLE - MIN_ANGLE) / 2);					// Move servo to 90 degrees
+	float sound_d = ping_cycles_to_mm(ping_read());				// Get the ping distance
+	
 	// subtract distance from sensor to front of CyBot
-	*dist_ahead = (float)(sound_d - CYBOT_FRONT_TO_SENSOR);
+	*dist_ahead = (float)(sound_d - CYBOT_FRONT_TO_SENSOR);		// Write to the dist_ahead pointer
 
 }
 
@@ -147,33 +152,16 @@ void scan_ahead(double *dist_ahead) {
  * @brief Send data that the server expects after a complete scan
  */
 void scan_uart_send() {
-	/*
-	uart_sendStr("**Raw noisy sensor data**\r\n");
-    send_d_table();
-	
-	clean_data(sensor_data, SCAN_STEPS);
-    
-    // Send Cleaned Sensor Data
-    uart_sendStr("** Cleaned data **\r\n");
-    send_d_table();
-    
-    // Determine Object count
-    scan_find_objs();
-    
-    // Send the object table to PuTTy
-    send_o_table();
-    
-    int smallest_index = scan_get_smallest();
-    sprintf(str, "Smallest Object is #%d\r\n", objects[smallest_index].num);
-    uart_sendStr(str);
-	*/
-
-	clean_data(sensor_data, SCAN_STEPS);
-	scan_find_objs();
-	lcd_printf("OBJECTS: %d", obj_count);
-	uart_sendObjs(objects, obj_count);
+	clean_data(sensor_data, SCAN_STEPS);							// Clean full data set
+	scan_find_objs();												// Identify objects from cleaned data set
+	lcd_printf("FINAL PROJECT\nPG4\n\nOBJECTS: %d", obj_count);		// Show the object count on the LCD 
+	uart_sendObjs(objects, obj_count);								// Send the objects found to The Conductor as a response (not auto mode)
 }
 
+/**
+ * @brief Get the current scan mode
+ * @returns the current mode 
+ */
 ScanMode_t scan_get_mode() {
 	return scan_mode;
 }
@@ -182,10 +170,10 @@ ScanMode_t scan_get_mode() {
 /* -------------------- Internal Methods -------------------- */
 
 /**
- * Find objects and their sizes, return the number of objects added to the array
- * @param sensor_data data
- * @param len length of sensor data
- * @param objects array of objects
+ * @brief Find objects and their sizes, return the number of objects added to the array
+ * 
+ * @internal
+ * 
  * @returns objects found count
  */
 static int scan_find_objs() {
@@ -234,8 +222,11 @@ static int scan_find_objs() {
 
 
 /**
- * @param objects
- * @param len length
+ * @brief Get smallest object in scan
+ * @note This is a remnant from the extended mission and is not used in our final project
+ * 
+ * @internal
+ * 
  * @returns index in objects of smallest object
  */
 static int scan_get_smallest() {
@@ -253,29 +244,10 @@ static int scan_get_smallest() {
 
 
 /**
- * Send scan back to the uart connection
- * @param sensor_data
- */
-static void send_d_table() {
-	int i;
-
-	sprintf(str, "Angle(Degrees)\tSound Distance(mm)\tIR Distance (mm)\r\n");
-
-	// uart_sendStr(str);
-
-	for(i = 0; i < SCAN_STEPS; i++) {
-		// Print Data Line
-		sprintf(str, "%d\t\t%f\t\t%f\r\n", sensor_data[i].ang, sensor_data[i].s_dist, sensor_data[i].ir_dist);
-
-		uart_sendStr(str);
-	}
-}
-
-
-/**
- * Send Object Table
- * @param objects
- * @param object_count
+ * @brief Send Object Table over UART
+ * @deprecated in favor of uart_sendObjs and uart_sendAutoScan
+ * 
+ * @internal
  */
 static void send_o_table() {
 	char str[50];
@@ -295,22 +267,29 @@ static void send_o_table() {
 			object.len, 
 			object.pos.x, object.pos.y
 		);
-		// uart_sendStr(str);
+		uart_sendStr(str);
 	}
 }
 
 
 /**
- * Read Location
+ * @name Read Location
  * @brief Moves the servo to a location and writes the IR and Ping distances to data param
+ * 
+ * @internal
  */
 static void read_loc() {
+	// Figure out the angle that the current index represents
 	float angle = cur_index * SCAN_RESOLUTION + MIN_ANGLE;
+
+	// Move the servo to that angle
 	servo_move(angle);
 
+	// Get IR and ping distances
 	double ir_distance = adc_get_dist(adc_read());
 	double sound_distance = ping_cycles_to_mm(ping_read());
 
+	// Write the ping, ir, and angles to the sensor data array at the current index
 	sensor_data[cur_index].s_dist = 	(float)(sound_distance - CYBOT_FRONT_TO_SENSOR);
 	sensor_data[cur_index].ir_dist = 	(float)(ir_distance - CYBOT_FRONT_TO_SENSOR);
 	sensor_data[cur_index].ang = angle;
@@ -318,8 +297,11 @@ static void read_loc() {
 
 
 /**
- * Convert sensor position to bot center angle and distance
- * @brief does trig conversions on the object
+ * @brief Convert sensor position to bot center angle and distance
+ * @note does trig conversions on the object
+ * 
+ * @internal
+ * 
  * @param object to convert
  */
 static void convert_obj(ObjectInfo_t *object) {
@@ -334,15 +316,13 @@ static void convert_obj(ObjectInfo_t *object) {
 	// Find the corrected angle from the center of the bot
 	double ac = atan( ( ds * sin(as) ) / ( ds * cos(as) + CYBOT_S_DELTA ) ) * RAD_DEG;
 
+	// Find the corrected distance from the center of the bot
 	double dc = hypot((ds + CYBOT_S_DELTA) * cos(as), (ds + CYBOT_S_DELTA) * sin(as));
 
-	// Calculate position from the center of the cybot
-	Pos_t obj_pos;
-	Pos_t cur_pos = move_get_current_pos();
-
-	// 1 116.9  27.54  39.06  5.58  12.45 -24.57
-	// 0 + 27.54 * cos(0 + )
+	Pos_t obj_pos;								// Define the object position struct
+	Pos_t cur_pos = move_get_current_pos();		// Get the bot's absolute position
 	
+	// Calculate position from the center of the cybot
 	obj_pos.x = cur_pos.x + dc * cos((cur_pos.a + ac) * DEG_RAD);
 	obj_pos.y = cur_pos.y + dc * sin((cur_pos.a + ac) * DEG_RAD);
 	obj_pos.a = 0.0;
@@ -355,38 +335,56 @@ static void convert_obj(ObjectInfo_t *object) {
 }
 
 /**
- * Identify Object
+ * @name Identify Object
  * @brief Identify if object is in the data section
+ * 
+ * @internal
+ * 
  * @param object is a reference to object info to write to if this is a valid object
  * @param data_section is a reference to the data section to analyze
+ * 
+ * @returns 1 if the section represents an object, otherwise 0.
  */
 static int identify_object(ObjectInfo_t *object, SensorDataSection_t *data_section) {
+	// If the section of data has a ping distance outside the maximum distance that we can trust objects at
 	if (data_section->s_dist >=  MAX_OBJ_DIST) {
 		return 0;
 	}
 
+	// Calculate the angular width of the data section
 	const int ang_width = data_section->end_ang - data_section->start_ang;
 
+	// Calculate the midpoint and save it to the object
 	object->mp = (float)ang_width / 2.0 + data_section->start_ang;
 
-	
+	// save the ping and ir distances to the object
 	object->s_dist = data_section->s_dist;
 	object->ir_dist = data_section->ir_dist;
+
+	// Calculate the linear size of the object
 	object->len = get_linear_size(data_section);
 
-	//recalculate midpoint using trig 
+	// recalculate midpoint, and distances using trig 
+	// to find the position from the center of the bot
 	convert_obj(object);
 
+	// If the object isn't big enough or to big to be a real object, reject it.
 	if (object->len < OBJECT_MIN_SIZE || object->len >= OBJECT_MAX_SIZE) {
 		return 0;
 	}
 
+	// This is a real object
 	return 1;
 }
 
 /**
- * Get Linear Size
+ * @brief Get Linear Size of datasection
+ * 
+ * @internal
+ * 
  * @param data_section SensorDataSection to find the size of it useing the angles and linear size
+ * 
+ * @returns linear size of the data_section
  */
 static float get_linear_size(SensorDataSection_t *data_section) {
 	const float a = data_section->s_dist;

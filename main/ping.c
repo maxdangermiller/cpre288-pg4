@@ -1,3 +1,10 @@
+/**
+ * @file ping.c
+ * @headerfile ping.h
+ * @author Max Miller, Miles Davies
+ * @brief Controls the Ping Sensor on the CyBot
+ * @version 1.1
+ */
 #include "ping.h"
 #include <inc/tm4c123gh6pm.h>
 #include <stdint.h>
@@ -19,12 +26,20 @@ static void timer3b_handler(void);
 static volatile unsigned long rising_time;
 static volatile unsigned long falling_time;
 static int overflow_count = 0;
+static int initialized = 0;
 
 static volatile enum { PING_IDLE, PING_WAIT_RISING, PING_WAIT_FALLING, PING_DONE } state = PING_IDLE;
 
-void ping_init(void) {
-	// Ping is connected to PB3
 
+/**
+ * @brief Initialize ping sensor on PB3 and setup timer
+ */
+void ping_init(void) {
+	// Don't allow initialization twice
+	if (initialized)
+		return;
+
+	// Ping is connected to PB3
 	SYSCTL_RCGCGPIO_R |= 0x2;				// Enable GPIO Port B's Clock
 	while ((SYSCTL_PRGPIO_R & 0x2) == 0);	// Wait for Port B's clock to start
 
@@ -34,10 +49,6 @@ void ping_init(void) {
 	GPIO_PORTB_DEN_R |= PB3_BITMASK;		// Enable PB3
 	GPIO_PORTB_PCTL_R &= ~0xF000;			// Reset PCTL for PB3
 	GPIO_PORTB_PCTL_R |= 0x7000;			// Connect PB3 to T3CCP1 (only used while AFSEL is set)
-
-	// GPIO_PORTB_AFSEL_R &= ~PB3_BITMASK;		// Start in GPIO mode
-	// GPIO_PORTB_DIR_R |= PB3_BITMASK;		// Set PB3 as output
-	// GPIO_PORTB_DATA_R &= ~PB3_BITMASK;		// Set PB3 to be LOW
 
 	// Configure Input Edge Time Mode on Timer 3B (Page 724 of datasheet)
 	TIMER3_CTL_R &= ~0x100;					// Disable Timer 3B while configuring (TBEN)
@@ -53,20 +64,22 @@ void ping_init(void) {
 	
 	IntRegister(0b110100, timer3b_handler);	// Set interrupt handler
 	IntMasterEnable();						// Globally enable interrupts
-
-	// TIMER3_CTL_R |= 0x100;					// Enable Timer 3B (TBEN)
 }
 
 /**
- * Sends a ping and blocks until the interrupt handler has captured both edges of the echo.
- * Returns the width of the echo pulse in clock cycles.
+ * @brief Sends a ping and blocks until the interrupt handler has captured both edges of the echo.
+ * @pre must have called ping_init()
+ * 
+ * @returns the width of the echo pulse in clock cycles.
  */
 int ping_read(void) {
+	// Require the ping sensor to be initialized first
+	if (!initialized)
+		return;
+
 	state = PING_IDLE;						// Reset state
 
 	TIMER3_CTL_R &= ~0x100;					// Disable Timer 3B
-
-	// TIMER3_IMR_R &= ~TIMER3B_CAPTURE_EVENT;	// Mask the interrupt while PB3 is an output
 
 	// Switch to output
 	GPIO_PORTB_AFSEL_R &= ~PB3_BITMASK;		// Set PB3 to GPIO mode
@@ -99,29 +112,30 @@ int ping_read(void) {
 }
 
 /**
- * Returns how many times the timer has wrapped during an echo pulse.
+ * @brief Returns how many times the timer has wrapped during an echo pulse.
  */
 int ping_get_overflows(void) {
 	return overflow_count;
 }
 
 /**
- * Converts a pulse width in clock cycles (16 MHz) to milliseconds.
+ * @brief Converts a pulse width in clock cycles (16 MHz) to milliseconds.
  */
 float ping_cycles_to_ms(int cycles) {
 	return cycles / (SYSTEM_CLOCK_HZ / 1000.0f);
 }
 
 /**
- * Converts a pulse width in clock cycles (16 MHz) to distance in mm.
- * The sound travels to the object and back, so the round trip is halved.
+ * @brief Converts a pulse width in clock cycles (16 MHz) to distance in mm.
+ * @note The sound travels to the object and back, so the round trip is halved.
  */
 float ping_cycles_to_mm(int cycles) {
 	return cycles * (SPEED_OF_SOUND_MM_S / SYSTEM_CLOCK_HZ) / 2.0f;
 }
 
 /**
- * Sends the low-high-low trigger pulse on PB3, then hands PB3 to Timer 3B.
+ * @brief Sends the low-high-low trigger pulse on PB3, then hands PB3 to Timer 3B.
+ * @internal
  */
 static void send_trigger(void) {
 	// Send Pulse
@@ -133,7 +147,8 @@ static void send_trigger(void) {
 }
 
 /**
- * Timer 3B interrupt handler. Saves the captured time of each edge of the echo.
+ * @brief Timer 3B interrupt handler. Saves the captured time of each edge of the echo.
+ * @internal
  */
 static void timer3b_handler(void) {
 	// If this interrupt isn't a capture event, disregard it
@@ -143,10 +158,12 @@ static void timer3b_handler(void) {
 
 	TIMER3_ICR_R = 0x400;				// Clear the capture event
 
+	// If we're waiting on the rising save the rising time and then wait for falling
 	if (state == PING_WAIT_RISING) {
 		rising_time = TIMER3_TBR_R & TIMER_24BIT_MASK;
 		state = PING_WAIT_FALLING;
 	}
+	// Otherwise if we're waiting for falling end the ping and set the falling time
 	else if (state == PING_WAIT_FALLING) {
 		falling_time = TIMER3_TBR_R & TIMER_24BIT_MASK;
 		state = PING_DONE;

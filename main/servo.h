@@ -4,7 +4,7 @@
 #include "cybot.h"
 
 /**
- * Servo Initilize
+ * Servo Initialize
  * @brief Sets up registers to make the PWM for the servo work
  * @details Configures PB5 to be controlled by Timer 1B in PWM mode
  */
@@ -12,17 +12,22 @@ void servo_init(void);
 
 /**
  * Servo Move
- * @brief Sets the servo position to an angle in degrees
+ * @brief Move the servo to a specified angle
+ * 
  * @param degrees any float; in range for 0.0 - 180.0 degrees.
+ * @return pulse width used
  */
 int servo_move(float degrees);
 
 /**
  * Servo Calibrate
- * @brief Easy setup method to allow a user to calibrate the position of the servo
+ * @brief Servo Calibration Function using the LCD and buttons
+ * @note Will run forever, only call if calibrating servo
  */
 void servo_cal(void);
 
+
+// Saved min/max pulse lengths for specific CyBots
 #ifdef USE_CYBOT_01
 
 #define PWM_PULSE_MIN 232750
