@@ -6,39 +6,34 @@
 
 #include "uart.h"
 
-
-#define BAUD_RATE 115200
-#define CLOCK_RATE 16000000
+// Macros
+#define BAUD_RATE 115200	// Given Baud rate of ESP32 UART chip 
+#define CLOCK_RATE 16000000	// Clock speed of TM4C123 chip
 #define DATA_BITS 0x3 		// 8-bit UART Word Length (page 916)
-#define STOP_BITS 1
-#define PARITY 0
+#define PARITY 0			// Disable parity
 
-#define MAX_MSGS 10			// Maximum message count
 
-volatile char uart_flag;
+volatile char uart_flag;								// UART flag definition
 
+
+// Internal variables
 static volatile unsigned char raw_cmd[13]; 				// Array to build a full command byte-by-byte (Largest defined command is 13 bytes)
 static volatile unsigned short raw_cmd_index = 0;		// Current index building command
 static volatile unsigned short expected_bytes = 0;		// Stores how many bytes we're expecting based on the request type (0 if we're not reading a command)
+static UART_Msg_t message;								// Stores the current message that we're waiting to read
 
-static UART_Msg_t message;
-
-
+// Functional prototypes
 static void send_byte(char byte);
 static void send_bytes(char* arr, int len);
 static void send_position(Pos_t pos);
-
 static int read_cmd_frame(char* c);
 static char receive(void);
 static void uart_interrupt_handler();
-
 static float bytes_to_float(const volatile unsigned char* arr, int index);
 static void float_to_bytes(float f, char* arr, int index);
 static signed short bytes_to_short(const volatile unsigned char* arr, int index);
 static void int_to_bytes(int i, char* arr, int index);
-
 static void uart_decode();
-
 static void encode_object(ObjectInfo_t obj, char arr[], int index);
 
 /**
@@ -65,19 +60,18 @@ void uart_init(void){
 	// DEN:    		https://class.ece.iastate.edu/cpre288/resources/docs/Tiva_TM4C123GH6PM_datasheet.pdf#page=682
 	// DIR:    		https://class.ece.iastate.edu/cpre288/resources/docs/Tiva_TM4C123GH6PM_datasheet.pdf#page=663
 	
-	GPIO_PORTB_AFSEL_R |= 0b00000011;	// enable clock GPIOB
-	SYSCTL_RCGCUART_R |= 0b10;      	// enable clock UART1
+	GPIO_PORTB_AFSEL_R |= 0b00000011;		// enable alternate functions for PB0 and PB1
+	SYSCTL_RCGCUART_R |= 0b10;				// enable clock UART1
 
-	// GPIO_PORTB_PCTL_R &= ~0b00010001;	// sets PB0 and PB1
-	GPIO_PORTB_PCTL_R |= 0x11;	// pmc0 and pmc1
+	GPIO_PORTB_PCTL_R |= 0x11;				// Set PB0 to use pmc0 and PB1 to use pmc1
 
-	GPIO_PORTB_DEN_R |= 0b00000011;		
+	GPIO_PORTB_DEN_R |= 0b00000011;			// Enable digital function on PB0 and PB1
 
 	GPIO_PORTB_DIR_R &= ~(0b00000001);		// sets pb0 as input	(RX)
 	GPIO_PORTB_DIR_R |= 0b0000010;			// sets pb1 as output	(TX)
 	
-	double f_brd;						// Float baud rate
-    int    i_brd;						// Int baud rate
+	double f_brd;							// Float baud rate
+    int    i_brd;							// Int baud rate
 
 	// UART BAUD RATE: 	https://class.ece.iastate.edu/cpre288/resources/docs/Tiva_TM4C123GH6PM_datasheet.pdf#page=903
 	f_brd = (double)CLOCK_RATE / (16.0 * BAUD_RATE);
@@ -111,13 +105,17 @@ void uart_init(void){
  * @return command_id (0 if command isn't complete)
  */
 int uart_update() {
+	// If there's no new message, don't do anything
 	if (!uart_flag) { return 0; }
 
-	uart_decode();
-
+	// Reset UART flag
 	uart_flag = 0;
 
-	return 1;
+	// Decode command
+	uart_decode();
+
+	// Return the command ID
+	return message.cmd;
 }
 
 
@@ -131,6 +129,8 @@ UART_Msg_t uart_read() {
 }
 
 
+// NOTE: All of the uart schemes are derived from the communication.md file in the docs folder
+
 /**
  * @brief Uart send basic response (code and status)
  * 
@@ -138,22 +138,22 @@ UART_Msg_t uart_read() {
  * @param status 0x00 for success, 0x01 for failure
  */
 void uart_sendResp(char cmd, char status) {
-	send_byte(cmd);
-	send_byte(status);
+	send_byte(cmd);			// Send code
+	send_byte(status);		// Send status
 }
 
 
 /**
  * @brief UART Send Current Position
  * 
- * @param pos 
+ * @param pos to send over UART
  */
 void uart_sendPos(Pos_t pos) {	
 	// Write the command and status bytes
-	send_byte(0x85);
-	send_byte(0x00);
+	send_byte(0x85);		// Send code
+	send_byte(0x00);		// Send status
 
-	send_position(pos);
+	send_position(pos);		// Send position info
 }
 
 
@@ -164,9 +164,10 @@ void uart_sendPos(Pos_t pos) {
  */
 void uart_sendDist(float dist) {
 	// Write the command and status bytes
-	send_byte(0x89);
-	send_byte(0x00);
+	send_byte(0x89);		// Send code
+	send_byte(0x00);		// Send status
 
+	// Build and send float
 	char arr[4];
 	float_to_bytes(dist, arr, 0);
 	send_bytes(arr, 4);
@@ -176,8 +177,8 @@ void uart_sendDist(float dist) {
 /**
  * @brief UART Send Scan Objects
  * 
- * @param objs 
- * @param len 
+ * @param objs to send
+ * @param len of objs array
  */
 void uart_sendObjs(ObjectInfo_t objs[], int len) {
 	send_byte(0x88);	    // Send Get Object response code
@@ -190,6 +191,7 @@ void uart_sendObjs(ObjectInfo_t objs[], int len) {
 	char arr[44];
 	int i;
 
+	// Encode each of the objects and send them over UART to the Conductor
 	for (i = 0; i < len; i++) {
 		encode_object(objs[i], arr, 0);
 
@@ -201,14 +203,14 @@ void uart_sendObjs(ObjectInfo_t objs[], int len) {
 /**
  * @brief UART Send Obstacle
  * 
- * @param bumper 
- * @param pos 
+ * @param bumper that was triggered (0x01 for left, 0x02 for right, 0x03 for both)
+ * @param pos of cybot where the bumper was triggered
  */
 void uart_sendObst(char bumper, Pos_t pos) {
-	send_byte(0x10);
-	send_byte(bumper);
+	send_byte(0x10);		// Send code
+	send_byte(bumper);		// Send the bumper
 
-	send_position(pos);
+	send_position(pos);		// Send the position
 }
 
 
@@ -218,22 +220,20 @@ void uart_sendObst(char bumper, Pos_t pos) {
  * @param pos 
  */
 void uart_sendAutoMove(Pos_t pos) {
-	// Write the command and status bytes
-	send_byte(0x11);
-	
-	send_position(pos);
+	send_byte(0x11);			// Write code
+	send_position(pos);			// Send position
 }
 
 
 /**
  * @brief Send Auto Scan Update
+ * Very similar to uart_sendObjs except this one is sent preemptively instead of in response to a request from the conductor
  * 
  * @param objs 
  * @param len 
  */
 void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
-	// Send Auto Scan Update code
-	send_byte(0x12);
+	send_byte(0x12);				// Send Auto Scan Update code
 
 	// Send object count, least significant byte first
 	send_byte(len & 0xFF);
@@ -242,6 +242,7 @@ void uart_sendAutoScan(ObjectInfo_t objs[], int len) {
 	char arr[44];
 	int i;
 
+	// Encode each object and send them
 	for (i = 0; i < len; i++) {
 		encode_object(objs[i], arr, 0);
 
@@ -273,6 +274,9 @@ void uart_sendBorder(char type, Pos_t pos) {
 
 /**
  * @brief UART send string
+ * We can't just send the string directly anymore because 0x00 
+ * doesn't mean the end of a string anymore in the uart scheme, 
+ * so we have to determine length first.
  * 
  * @param data 
  */
@@ -282,12 +286,13 @@ void uart_sendStr(const char *data) {
 	// First determine the length
 	while(data[c] != '\0') { c++;}
 
+	// Send code
 	send_byte(0x14);
 
-	send_byte(c & 0xFF);
-	send_byte((c >> 8) & 0xFF);
+	send_byte(c & 0xFF);			// Send size bits 0 & 1
+	send_byte((c >> 8) & 0xFF);		// Send size bits 2 & 3
 
-	send_bytes(data, c);
+	send_bytes(data, c);			// Send all the bytes in the string
 }
 
 
@@ -297,6 +302,8 @@ void uart_sendStr(const char *data) {
 
 /**
  * @brief Send a byte
+ * 
+ * @internal
  * 
  * @param byte 
  */
@@ -310,6 +317,8 @@ static void send_byte(char byte) {
 /**
  * @brief Send a byte array
  * 
+ * @internal
+ * 
  * @param arr array
  * @param len length
  */
@@ -322,6 +331,13 @@ static void send_bytes(char* arr, int len) {
 }
 
 
+/**
+ * @brief Send position by encoding all three floats then sending them in x,y,a order
+ * 
+ * @internal
+ * 
+ * @param pos to send
+ */
 static void send_position(Pos_t pos) {
 	char arr[12];
 
@@ -336,41 +352,64 @@ static void send_position(Pos_t pos) {
 /**
  * @brief Takes first frame of command and sets expected_bytes to the appropriate value
  * 
+ * @internal
+ * 
  * @param c first byte of command
  */
 static int read_cmd_frame(char* c) {
 	switch (*c) {
+		// For a "Move relative" command, we expect 3 bytes in the message
 		case UART_CMD_MV_REL:
 			expected_bytes = 3;
 			break;
+		
+		// For a "Turn relative" command, we expect 3 bytes in the message
 		case UART_CMD_TN_REL:
 			expected_bytes = 3;
 			break;
+
+		// For a "move to" command, we expect 13 bytes in the message
 		case UART_CMD_MV_TO:
 			expected_bytes = 13;
 			break;
+		
+		// For a "home" command, we expect 1 bytes in the message
 		case UART_CMD_HOME:
 			expected_bytes = 1;
 			break;
+
+		// For a "get position" command, we expect 1 bytes in the message
 		case UART_CMD_POS:
 			expected_bytes = 1;
 			break;
+		
+		// For a "start mapping" command, we expect 1 bytes in the message
 		case UART_CMD_MAP:
 			expected_bytes = 1;
 			break;
+
+		// For a "get objects" command, we expect 1 bytes in the message
 		case UART_CMD_OBJS:
 			expected_bytes = 1;
 			break;
+
+		// For a "get distance ahead" command, we expect 1 bytes in the message
 		case UART_CMD_DIST:
 			expected_bytes = 1;
 			break;
+
+		// For a "mission done" command, we expect 1 bytes in the message
 		case UART_CMD_DONE:
 			expected_bytes = 1;
 			break;
+
+		// For an undefined command, we expect 0 bytes in the message and return 0 for an invalid message
 		default:
 			expected_bytes = 0;
 			return 0;
 	}
+
+	// Successfully loaded expected_bytes
 	return 1;
 }
 
@@ -380,6 +419,8 @@ static int read_cmd_frame(char* c) {
  * 			saving it to the appropriate internal state vars
  * 
  * @pre UART1_FR_R & 0x10 != 0
+ * 
+ * @internal
  * 
  * @return char representing the received frame
  */
@@ -408,21 +449,25 @@ static char receive(void) {
 		return 0;
 	}
 
-	raw_cmd[raw_cmd_index] = byte;
+	// Set the message byte at the current index, and then increment raw_cmd_index
+	raw_cmd[raw_cmd_index++] = byte;
 
-	raw_cmd_index++;
-
+	// If we have read in everything we expected in the message,
+	// Raise the uart flag and reset the command index
 	if (raw_cmd_index >= expected_bytes) {
 		uart_flag = 1;
 		raw_cmd_index = 0;
 	}
 
+	// Return the byte we wrote the the raw_cmd
 	return byte;
 }
 
 
 /**
  * @brief Handles UART interrupt event
+ * 
+ * @internal
  */
 static void uart_interrupt_handler() {
 	// Check the Masked Interrup Status
@@ -443,6 +488,8 @@ static void uart_interrupt_handler() {
 /**
  * @brief Convert bytes in array from Conductor to a float
  * 
+ * @internal
+ * 
  * @param arr of bytes (chars)
  * @param index of the start of the float
  * @return float 
@@ -453,18 +500,17 @@ static float bytes_to_float(const volatile unsigned char* arr, int index) {
                     ((uint32_t)arr[index+2] << 16) |
                     ((uint32_t)arr[index+1] << 8)  |
                     ((uint32_t)arr[index]);
-	// printf("Building float from %08X\n", temp);
 
 	float result;
-	memcpy(&result, &temp, sizeof(result));
-
-	// printf("Got float: %f\n", result);
+	memcpy(&result, &temp, sizeof(result));	// Copy the data in the bytes into the float
 
 	return result;
 }
 
 /**
  * @brief Convert float to a byte array to send to the conductor
+ * 
+ * @internal
  * 
  * @param float of the start of the float
  * @param arr array to write to
@@ -476,6 +522,15 @@ static void float_to_bytes(float f, char* arr, int index) {
 }
 
 
+/**
+ * @brief Convert bytes to signed short
+ * 
+ * @internal
+ * 
+ * @param arr array to read from
+ * @param index start position to read from
+ * @return signed short 
+ */
 static signed short bytes_to_short(const volatile unsigned char* arr, int index) {
 	// Shorts come least significant byte first
 	return (signed short)(((unsigned short)arr[index + 1] << 8) | arr[index]);
@@ -484,6 +539,8 @@ static signed short bytes_to_short(const volatile unsigned char* arr, int index)
 
 /**
  * @brief Convert int to a byte array to send to the conductor
+ * 
+ * @internal
  * 
  * @param i is the int to write
  * @param arr array to write to
@@ -498,72 +555,73 @@ static void int_to_bytes(int i, char* arr, int index) {
 /**
  * @brief Decode command and store it in the static message variable
  * @pre uart_flag == 1
+ * 
+ * @internal
  */
 static void uart_decode() {
+	// Create a static var that goes with the decode method to prevent an interrupt from generating multiple of these.
 	static UART_Msg_t new_msg;
+
+	// The first byte is always the command id, so go ahead and write that
 	new_msg.cmd = raw_cmd[0];
 
-	// printf("Decoding command: %02X\n", raw_cmd[0]);
+	// Reset command values
+	new_msg.val1 = 0;
+	new_msg.val2 = 0;
+	new_msg.val3 = 0;
 
-	switch (raw_cmd[0]) {
+	// Switch based on the command id
+	// Based off of the communication documentation
+	switch (new_msg.cmd) {
+
+		// "Move Relative" format: [0x01] [Distance in mm (signed short)]
 		case UART_CMD_MV_REL:
 			new_msg.val1 = bytes_to_short(raw_cmd, 1);
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// "Turn Relative" format: [0x02] [Turn in degrees (signed short)]
 		case UART_CMD_TN_REL:
 			new_msg.val1 = bytes_to_short(raw_cmd, 1);
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// "Move to" format: [0x03] [X (float)] [Y (float)] [HEADING (float)]
 		case UART_CMD_MV_TO:
 			new_msg.val1 = bytes_to_float(raw_cmd, 1);
 			new_msg.val2 = bytes_to_float(raw_cmd, 5);
 			new_msg.val3 = bytes_to_float(raw_cmd, 9);
 			break;
+
+		// "Go Home" doesn't have any values to decode 
 		case UART_CMD_HOME:
-			expected_bytes = 1;
-			new_msg.val1 = 0;
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// "Get Position" doesn't have any values to decode 
 		case UART_CMD_POS:
-			expected_bytes = 1;
-			new_msg.val1 = 0;
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// "Start Mapping" doesn't have any values to decode 
 		case UART_CMD_MAP:
-			expected_bytes = 1;
-			new_msg.val1 = 0;
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+		
+		// "Get Objects" doesn't have any values to decode 
 		case UART_CMD_OBJS:
-			expected_bytes = 1;
-			new_msg.val1 = 0;
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// "Distance Ahead" doesn't have any values to decode 
 		case UART_CMD_DIST:
-			expected_bytes = 1;
-			new_msg.val1 = 0;
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// "Show Done" doesn't have any values to decode 
 		case UART_CMD_DONE:
-			expected_bytes = 1;
-			new_msg.val1 = 0;
-			new_msg.val2 = 0;
-			new_msg.val3 = 0;
 			break;
+
+		// Default send the failure response
 		default:
 			uart_sendResp(0x80, 0x01);
 			return;
 	}
 
-	// printf("Decoded message to (%6.2f, %6.2f, %6.2f)\n", new_msg.val1, new_msg.val2, new_msg.val3);
-
+	// Set the current message to be the loaded message once we're done decoding
 	message.cmd = new_msg.cmd;
 	message.val1 = new_msg.val1;
 	message.val2 = new_msg.val2;
@@ -574,11 +632,24 @@ static void uart_decode() {
 /**
  * @brief Encode an object to send to the Conductor
  * 
+ * @internal
+ * 
  * @param obj to encode
  * @param arr to write to
  * @param index to start writing at in arr
  */
 static void encode_object(ObjectInfo_t obj, char arr[], int index) {
+	/*
+		Object encoding format
+		- num 		= 4-byte signed integer
+		- mp 		= 4-byte signed float
+		- s_dist 	= 4-byte signed float
+		- ir_dist 	= 4-byte signed float
+		- len 		= 4-byte signed float
+		- pos		= three 4-byte signed floats
+		- scan_pos	= three 4-byte signed floats
+	*/
+
 	int_to_bytes	(obj.num, 			arr, index);
 	float_to_bytes	(obj.mp, 			arr, index+4);
 	float_to_bytes	(obj.s_dist, 		arr, index+8);
