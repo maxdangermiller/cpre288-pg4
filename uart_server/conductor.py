@@ -1,4 +1,9 @@
-# Designed with https://visualtkinter.com - paste this file into File > Import there to edit it visually
+# conductor.py
+# Name: Conductor UI
+# Author: Max Miller
+
+# Initially Designed using https://visualtkinter.com
+
 from collections.abc import Callable
 import math
 import tkinter as tk
@@ -16,13 +21,14 @@ CYBOT_HOST, CYBOT_PORT = "192.168.1.1", 288		# Real CyBot
 # CYBOT_HOST, CYBOT_PORT = "127.0.0.1", 2880			# fake_cybot.py
 
 # The testing area is 417cm x 202cm, and the CyBot can start anywhere in it facing any direction
+# These are in mm
 MAP_X_MIN = -4200
 MAP_X_MAX = 4200
 MAP_Y_MIN = -4200
 MAP_Y_MAX = 4200
 
 # How far one manual button press moves (default, can be changed in the UI) or turns the CyBot
-DEFAULT_MOVE_MM = 20
+DEFAULT_MOVE_MM = 50
 MANUAL_TURN_DEG = 45
 
 # Limit for the rotation slider (degrees each way, counterclockwise is positive)
@@ -53,13 +59,17 @@ SCANNED_AREA_COLORS = ListedColormap([
 # Markers for something close in front from Ping Ahead (teal, to stand apart from the orange bump markers)
 PING_COLOR = "#00A0C0"
 
+# dictionary to load a color based on the type of border encountered
 BORDER_TYPE_COLORS = {
     0x01: "#620000",    # Black
     0x02: "#FF6464"     # White
 }
 
 
+# Main class for The Conductor
+# This contains the user interface
 class ConductorUI:
+    # Constructor requiring the TK root
     def __init__(self, root):
         # Keep the root so the setup helpers and handlers can use it
         self.root = root
@@ -67,8 +77,7 @@ class ConductorUI:
         # Setup root config
         self.__setup_ui()
         
-        
-
+        # Create a reference the the map state
         self.state = MapState()
 
         # How far the map is zoomed in on the CyBot (1 shows the whole map)
@@ -79,10 +88,12 @@ class ConductorUI:
         self.collisions: list[tuple[float, float, float]] = []
         self.collision_timer: str | None = None
 
+        # Initialize communication with the cybot
         self.cybot = CybotUART(CYBOT_HOST, CYBOT_PORT)
         self.cybot.connect()
 
-        self.__setup_fields()
+        # Setup UI elements
+        self.__setup_labels()
         self.__setup_go_to_fields()
         self.__setup_turn_slider()
 
@@ -90,13 +101,17 @@ class ConductorUI:
         self.dataPlot = FigureCanvasTkAgg(Figure(figsize=(6.50, 5.50), dpi=100, layout="constrained"), master=self.root)
         self.ax = self.dataPlot.figure.add_subplot(111)
         
+        # Connect mouse events on the map to their respective handlers
         self.dataPlot.mpl_connect("button_press_event", self.on_mapClick)
         self.dataPlot.mpl_connect("scroll_event", self.on_mapScroll)
         self.dataPlot.mpl_connect("resize_event", self.on_mapResize)
         
 
+        # Update the plot to make initial plotting happen
         self.__update_plot()
+        
         # Fill the space right of and below the controls, keeping a 20px margin, and grow with the window
+        # Relative sizing is defined using relwidth and relheight
         self.dataPlot.get_tk_widget().place(x=330, y=130, width=-350, height=-150, relwidth=1, relheight=1)
 
         # Call the button setup helper
@@ -105,10 +120,13 @@ class ConductorUI:
         # Bind all clicks to the handler
         self.root.bind_all("<Button-1>", self.handle_click)
 
+        # Tell the UI to start the update tick
         self.root.after(TICK_MS, self.on_tick)
 
-    # Init helpers
+
+    # ---------------------- Init helpers ----------------------
     
+    # Sets up the window geometry and sets the title
     def __setup_ui(self):
         # Configure UI Root
         self.root.title("Main")
@@ -125,6 +143,7 @@ class ConductorUI:
         self.title = tk.Label(self.root,text="The Conductor", font=("Helvetica", 14, "bold"))
         self.title.place(x=300, y=10, width=400, height=30)
 
+    # Creates, connects, and places UI buttons. Also binds the control keys
     def __setup_btns(self):
         # Mode button
         self.modeBtn = tk.Button(self.root, text="Toggle Mode", command=self.toggleMode)
@@ -133,27 +152,22 @@ class ConductorUI:
         # Forward button / key binding
         self.forwardBtn = tk.Button(self.root, text="▲", command=self.on_forwardBtn)
         self.forwardBtn.place(x=140, y=180, width=60, height=60)
-        self.bind_key("w", self.on_forwardBtn)
 
         # Left button / key binding
         self.leftBtn = tk.Button(self.root, text="◀", command=self.on_leftBtn)
         self.leftBtn.place(x=60, y=260, width=60, height=60)
-        self.bind_key("a", self.on_leftBtn)
 
         # Backward button / key binding
         self.backBtn = tk.Button(self.root, text="▼", command=self.on_backBtn)
         self.backBtn.place(x=140, y=340, width=60, height=60)
-        self.bind_key("s", self.on_backBtn)
         
         # Right button / key binding
         self.rightBtn = tk.Button(self.root, text="▶", command=self.on_rightBtn)
         self.rightBtn.place(x=220, y=260, width=60, height=60)
-        self.bind_key("d", self.on_rightBtn)
 
         # Map button / key binding
         self.mapBtn = tk.Button(self.root, text="Map", command=self.on_mapBtn)
         self.mapBtn.place(x=35, y=430, width=110, height=40)
-        self.bind_key("m", self.on_mapBtn)
 
         # Get position button
         self.posBtn = tk.Button(self.root, text="Pos", command=self.on_posBtn)
@@ -170,17 +184,27 @@ class ConductorUI:
         # Zoom buttons, zooming in keeps the CyBot in the middle of the map
         self.zoomInBtn = tk.Button(self.root, text="+", command=self.on_zoomInBtn)
         self.zoomInBtn.place(x=900, y=80, width=35, height=30)
-        self.bind_key("=", self.on_zoomInBtn)
 
         self.zoomOutBtn = tk.Button(self.root, text="−", command=self.on_zoomOutBtn)
         self.zoomOutBtn.place(x=945, y=80, width=35, height=30)
-        self.bind_key("-", self.on_zoomOutBtn)
-
         # Mark as arrived button 
         self.arrivedBtn = tk.Button(self.root, text="Mark as Arrived", command=self.on_arrivedBtn)
         self.arrivedBtn.place(x=85, y=730, width=170, height=30)
+        
+        # Bind control keys
+        self.bind_key("w", self.on_forwardBtn)
+        self.bind_key("a", self.on_leftBtn)
+        self.bind_key("s", self.on_backBtn)
+        self.bind_key("d", self.on_rightBtn)
+        self.bind_key("m", self.on_mapBtn)
+        
+        # bind the +/- key to zooming
+        self.bind_key("=", self.on_zoomInBtn)
+        self.bind_key("-", self.on_zoomOutBtn)
 
-    def __setup_fields(self):
+
+    # Creates, connects, and places UI text labels
+    def __setup_labels(self):
         # Create a variable text for the mode label
         self.modeState = tk.StringVar()
         self.modeState.set("Current Mode: MANUAL")
@@ -207,6 +231,8 @@ class ConductorUI:
         self.stepField = tk.Spinbox(self.root, from_=MIN_MOVE_MM, to=MAX_MOVE_MM, increment=10, textvariable=self.stepState)
         self.stepField.place(x=145, y=130, width=135, height=30)
 
+
+    # Creates, connects, and places UI input fields for motion
     def __setup_go_to_fields(self):
         # X field
         self.xLabel = tk.Label(self.root, text="X (mm):")
@@ -242,6 +268,7 @@ class ConductorUI:
         self.headingHint = tk.Label(self.root, text="Leave heading blank to keep the current heading", fg="#808080")
         self.headingHint.place(x=630, y=110, width=350, height=20)
 
+    # Setup UI slider field for turning
     def __setup_turn_slider(self):
         # Slider to turn the CyBot by an exact amount, dragging left turns left
         self.turnLeftLabel = tk.Label(self.root, text="L")
@@ -262,36 +289,55 @@ class ConductorUI:
         self.turnBtn.place(x=250, y=75, width=60, height=30)
 
 
-    # Buttons
+    # ------------------ Button Press Handlers -----------------
 
+    # Forward Button Handler
     def on_forwardBtn(self, *args):
+        # Get user selected step size
         step_mm = self.get_step_mm()
+        
+        # If there isn't a step size then don't do anything
         if step_mm is None:
             return
 
+        # If moving there would run us into a no-go region, then stop it here
         if not self.move_is_clear(step_mm):
             return
 
+        # send command to UART
         self.send_manual(CyBotComms.encode_move_relative(step_mm))
-
-    def on_leftBtn(self, *args):
-        # Counterclockwise is positive, so left is a positive turn
-        self.send_manual(CyBotComms.encode_turn_relative(MANUAL_TURN_DEG))
-
-    def on_rightBtn(self, *args):
-        self.send_manual(CyBotComms.encode_turn_relative(-MANUAL_TURN_DEG))
-
+    
+    # Back Button Handler
     def on_backBtn(self, *args):
+        # Get user selected step size
         step_mm = self.get_step_mm()
+        
+        # If there isn't a step size then don't do anything
         if step_mm is None:
             return
 
+        # If moving there would run us into a no-go region, then stop it here
         if not self.move_is_clear(-step_mm):
             return
 
+        # send command to UART
         self.send_manual(CyBotComms.encode_move_relative(-step_mm))
 
+    # Left Button Handler
+    def on_leftBtn(self, *args):
+        # send command to UART
+        # Counterclockwise is positive, so left is a positive turn
+        self.send_manual(CyBotComms.encode_turn_relative(MANUAL_TURN_DEG))
+
+    # Right Button Handler
+    def on_rightBtn(self, *args):
+        # send command to UART
+        # Clockwise is negative, so right is a negative turn
+        self.send_manual(CyBotComms.encode_turn_relative(-MANUAL_TURN_DEG))
+
+    # Turn Button Handler
     def on_turnBtn(self):
+        # Get the current heading of the cybot
         degrees = self.turnState.get()
 
         # A 0° turn wouldn't do anything
@@ -299,67 +345,63 @@ class ConductorUI:
             self.statusState.set("Move the slider to pick a turn")
             return
 
+        # send command to UART
         # Counterclockwise is positive, so the slider's value can be sent as-is
         if self.send_manual(CyBotComms.encode_turn_relative(degrees)):
-            # Go back to 0 so pressing Turn again doesn't turn again by accident
+            # if successful... Go back to 0 so pressing Turn again doesn't turn again by accident
             self.turnState.set(0)
 
+    # Map button handler
     def on_mapBtn(self, *args):
+        # send command to UART
         self.send_manual(CyBotComms.encode_scan())
 
+    # Get position button handler
     def on_posBtn(self):
+        # send command to UART
         self.send_manual(CyBotComms.encode_get_position())
 
+    # Return home button handler
     def on_homeBtn(self):
         # TODO: Python should plan the route home and only send 0x04 for the final leg (needs pathfinding)
+        
+        # If moving home would run us into a no-go region, then stop it here
         if not self.path_is_clear(0, 0):
             return
 
+        # send command to UART
         if self.send_manual(CyBotComms.encode_return_home()):
+            # If successful then set the cybot destination to the origin
             self.state.destination = Pos(0, 0, 0)
+            
+            # Update the plot
             self.__update_plot()
 
+    # Arrived button handler
     def on_arrivedBtn(self):
+        # send command to UART
         self.send_manual(CyBotComms.encode_send_done())
 
+    # Ping ahead button handler
     def on_pingBtn(self):
         # One ping straight ahead, the reply has the distance to the first object in front of the CyBot
+        
+        # send command to UART
         self.send_manual(CyBotComms.encode_get_distance())
 
+    # Map zoom IN button handler
     def on_zoomInBtn(self, *args):
+        # Set the map zoom to the current zoom multiplied by the step constant
         self.set_zoom(self.zoom * ZOOM_STEP)
 
+    # Map zoom OUT button handler
     def on_zoomOutBtn(self, *args):
+        # NOTE: '//' is integer division in python
+        # Set the map zoom to the current zoom divided by the step constant
         self.set_zoom(self.zoom // ZOOM_STEP)
-
-    def on_mapScroll(self, event:MouseEvent) -> None:
-        # Scrolling up zooms in, scrolling down zooms out
-        if event.button == "up":
-            self.on_zoomInBtn()
-        elif event.button == "down":
-            self.on_zoomOutBtn()
-
-    def on_mapResize(self, *args) -> None:
-        # A zoomed-in map has to be refit to the new plot area
-        if self.zoom != MIN_ZOOM:
-            self.__update_plot()
-
-    def on_mapClick(self, event:MouseEvent) -> None:
-        # Only left clicks inside the map count
-        if event.inaxes != self.ax or event.button != 1:
-            return
-        
-        # Even though this shouldn't be possible, it makes pylance happy, so it's here
-        if event.xdata is None or event.ydata is None:
-            return
-
-        if self.state.attempt_man_clear(event.xdata, event.ydata):
-            self.__update_plot()
-            return
-        
-        # x=data and y-data are already in map units (mm)
-        self.go_to(event.xdata, event.ydata)
-
+        return
+    
+    # Go to position button handler
     def on_goBtn(self, *args):
         x = self.read_number(self.xState, "X")
         if x is None:
@@ -382,8 +424,9 @@ class ConductorUI:
                 return
 
         self.go_to(x, y, heading)
-
+        return
     
+    # Toggle mode button handler
     def toggleMode(self):
         # The mode only lives in the Conductor, so nothing is sent to the CyBot
         self.state.auto_mode = not self.state.auto_mode
@@ -392,82 +435,119 @@ class ConductorUI:
             self.modeState.set("Current Mode: AUTO")
         else:
             self.modeState.set("Current Mode: MANUAL")
+            
+        return
+    
+    # ------------------- Map Event Handlers -------------------
 
-    def send_manual(self, cmd:bytes) -> bool:
-        # The manual controls only work in manual mode
-        if self.state.auto_mode:
-            self.statusState.set("Switch to MANUAL to use the controls")
-            return False
+    # Map mouse scroll handler (for zooming)
+    def on_mapScroll(self, event:MouseEvent) -> None:
+        # Scrolling up zooms in, scrolling down zooms out
+        if event.button == "up":
+            self.on_zoomInBtn()
+        elif event.button == "down":
+            self.on_zoomOutBtn()
 
-        if not self.cybot.send_command(cmd):
-            self.statusState.set("Busy, waiting on the last command")
-            return False
+    # Map resize handler (when window or plot is resized)
+    def on_mapResize(self, *args) -> None:
+        # A zoomed-in map has to be refit to the new plot area
+        if self.zoom != MIN_ZOOM:
+            self.__update_plot()
 
-        self.statusState.set("Waiting for the CyBot...")
+    # Map mouse click handler (for moving to a location and removing erogenous data)
+    def on_mapClick(self, event:MouseEvent) -> None:
+        # Only left clicks inside the map count
+        if event.inaxes != self.ax or event.button != 1:
+            return
         
-        return True
+        # Even though this shouldn't be possible, it makes pylance happy, so it's here
+        if event.xdata is None or event.ydata is None:
+            return
 
-    def get_step_mm(self) -> int | None:
-        # Read the step size field, or say why it can't be used
-        try:
-            step_mm = int(self.stepState.get())
-        except ValueError:
-            self.statusState.set("Step size must be a whole number of mm")
-            return None
+        # Attempt manual clear with click
+        # If there isn't an object/bump/border at the location it returns false
+        if self.state.attempt_man_clear(event.xdata, event.ydata):
+            self.__update_plot()
+            return
+        
+        # Otherwise attempt to move to the location where the user clicked
+        # x=data and y-data are already in map units (mm)
+        self.go_to(event.xdata, event.ydata)
 
-        if not MIN_MOVE_MM <= step_mm <= MAX_MOVE_MM:
-            self.statusState.set(f"Step size must be between {MIN_MOVE_MM} and {MAX_MOVE_MM} mm")
-            return None
 
-        return step_mm
+    # ----------------------- Collisions -----------------------
 
+    # Check if the path is clear from the current location to an end location
     def path_is_clear(self, end_x:float, end_y:float) -> bool:
         # The CyBot drives in a straight line from where it is now, so check that line against what we've found
         pose = self.state.pose
+        
+        # Use the map state to determine if there are any collisions
         collisions = self.state.find_path_collisions(pose.x, pose.y, end_x, end_y)
 
+        # If the path would result in a collision, then show a status message and return False
         if len(collisions) > 0:
             self.statusState.set("That path would hit a known object")
             self.show_collisions((pose.x, pose.y, end_x, end_y), collisions)
             return False
 
+        # Path is clear
         return True
 
+    # Show Collisions on the plot, and start their timeout timer
     def show_collisions(self, path:tuple[float, float, float, float], collisions:list[tuple[float, float, float]]) -> None:
+        # Get blocked paths and the collisions along those paths
         self.blocked_path = path
         self.collisions = collisions
+        
+        # Update plot
         self.__update_plot()
 
         # A new blocked path restarts the timer instead of being cleared early by the old one
         if self.collision_timer is not None:
+            # Cancel the existing collision timer
             self.root.after_cancel(self.collision_timer)
 
+        # Start a collision timer so the collisions disappear after COLLISION_DISPLAY_MS
         self.collision_timer = self.root.after(COLLISION_DISPLAY_MS, self.clear_collisions)
+        
+        return
 
+    # Clear collisions - called by self.collision_timer timeout
     def clear_collisions(self) -> None:
+        # reset the path, collisions, and timer.
         self.blocked_path = None
         self.collisions = []
         self.collision_timer = None
+        
+        # Update plot
         self.__update_plot()
+        
+        return
 
+    # Check if a relative move path will result in a collision 
     def move_is_clear(self, distance_mm:int) -> bool:
         # A relative move goes straight along the current heading (negative distances back up)
         pose = self.state.pose
         heading = math.radians(pose.a)
 
+        # Figure out where the end position will be
         end_x = pose.x + distance_mm * math.cos(heading)
         end_y = pose.y + distance_mm * math.sin(heading)
 
         return self.path_is_clear(end_x, end_y)
 
+    
+    # Read a number from a text field, or say why it can't be used
     def read_number(self, text_var:tk.StringVar, name:str) -> float | None:
-        # Read a number from a text field, or say why it can't be used
         try:
             return float(text_var.get())
         except ValueError:
             self.statusState.set(f"{name} must be a number")
             return None
 
+    
+    # Go to a position
     def go_to(self, x:float, y:float, heading:float|None = None):
         # if there isn't a specified heading, then just use the current heading
         if heading is None:
@@ -476,18 +556,25 @@ class ConductorUI:
         # Keep headings between 0 and 360, like the CyBot reports them
         destination = Pos(x, y, heading % 360)
 
+        # If the path is not clear, stop
         if not self.path_is_clear(x, y):
             return
 
         # TODO: Once pathfinding exists, plan a route here and send each leg as its own Move To
         # The pose isn't changed here, it comes from the CyBot's updates as it moves
         if self.send_manual(CyBotComms.encode_move_to(destination)):
+            # If successful, write the destination
             self.state.destination = destination
             self.__update_plot()
+            
+        return
 
-    # Messages from the CyBot
 
+    # ---------------------- Tick Updates ----------------------
+
+    # Update tick function recursively called by root timer
     def on_tick(self):
+        # Update each type of message
         updates_changed = self.handle_updates()
         replies_changed = self.handle_replies()
         timeout_changed = self.handle_timeout()
@@ -498,6 +585,7 @@ class ConductorUI:
 
         self.root.after(TICK_MS, self.on_tick)
 
+    # Handle messages from CyBot
     def handle_updates(self) -> bool:
         changed = False
 
@@ -543,20 +631,12 @@ class ConductorUI:
 
         return changed
 
-    def handle_timeout(self) -> bool:
-        # Only does anything if the CyBot never answered the last command
-        if not self.cybot.check_timeout():
-            return False
-
-        self.statusState.set("No reply from the CyBot, you can send commands again")
-
-        # A Move To that never finished shouldn't keep showing its destination
-        self.state.destination = None
-        return True
-
+    # Handle acknowledgements from CyBot and message timeout messages
     def handle_replies(self) -> bool:
+        # Store if anything changed
         changed = False
 
+        # Go through each message
         while not self.cybot.replies.empty():
             msg = self.cybot.replies.get()
             cmdId = msg[0]
@@ -602,13 +682,27 @@ class ConductorUI:
 
         return changed
 
+    # Handle a timeout of a command
+    def handle_timeout(self) -> bool:
+        # Only does anything if the CyBot never answered the last command
+        if not self.cybot.check_timeout():
+            return False
 
-    # Map
+        self.statusState.set("No reply from the CyBot, you can send commands again")
 
+        # A Move To that never finished shouldn't keep showing its destination
+        self.state.destination = None
+        return True
+
+
+    # -------------------------- Map ---------------------------
+
+    # Main
     def __update_plot(self):
         self.ax.clear()
 
         # Where we've scanned, under everything else (origin='lower' puts row 0 at the bottom, like y)
+        # Displays a heat map using a color-map
         self.ax.imshow(
             self.state.scanned_area,
             cmap=SCANNED_AREA_COLORS,
@@ -620,15 +714,15 @@ class ConductorUI:
             zorder=0
         )
 
-        # Border points
+        # Plot border points
         for border_type, border_x, border_y in self.state.borders:
-            self.ax.plot(border_x, border_y, marker='x', color="#C00000", markersize=8, zorder=5)
+            self.ax.plot(border_x, border_y, marker='x', color=BORDER_TYPE_COLORS[border_type], markersize=8, zorder=5)
 
-        # Scanned objects (length is the width, so the radius is half of it)
+        # Plot scanned objects (length is the diameter, so the radius is half of it)
         for obj in self.state.objects:
             self.ax.add_patch(Circle((obj.pos.x, obj.pos.y), radius=obj.length / 2, color="#000000", fill=True, zorder=10))
 
-        # Obstacles we only know about from bumping into them
+        # Plot obstacles we only know about from bumping into them
         for bump in self.state.bump_obstacles:
             self.ax.add_patch(Circle((bump.x, bump.y), radius=bump.radius, color="#E08000", fill=True, zorder=10))
 
@@ -636,7 +730,7 @@ class ConductorUI:
         for marker in self.state.ping_markers:
             self.ax.add_patch(Circle((marker.x, marker.y), radius=marker.radius, color=PING_COLOR, alpha=0.25, fill=True, zorder=9))
 
-        # CyBot, with a line showing which way it's facing
+        # Plot CyBot, with a line showing which way it's facing
         pose = self.state.pose
         heading = math.radians(pose.a)
         nose_x = pose.x + CYBOT_RADIUS_MM * math.cos(heading)
@@ -656,12 +750,13 @@ class ConductorUI:
             start_x, start_y, end_x, end_y = self.blocked_path
             self.ax.plot([start_x, end_x], [start_y, end_y], linestyle='--', color="#FF0000", linewidth=2, zorder=25)
 
+            # Loop through all the obstacles in collisions
             for obstacle_x, obstacle_y, obstacle_radius in self.collisions:
                 # The ring is where the CyBot's center can't go, so it's big enough to see when zoomed out
                 ring_radius = obstacle_radius + CYBOT_RADIUS_MM
                 self.ax.add_patch(Circle((obstacle_x, obstacle_y), radius=ring_radius, color="#FF0000", fill=False, linewidth=2, zorder=25))
 
-        # Zoomed all the way out, show the whole map
+        # Zoomed all the way out, show the whole map, don't allow a user to zoom out and see cords outside the field boundaries
         if self.zoom == MIN_ZOOM:
             self.ax.set_xlim(MAP_X_MIN, MAP_X_MAX)
             self.ax.set_ylim(MAP_Y_MIN, MAP_Y_MAX)
@@ -684,22 +779,63 @@ class ConductorUI:
             half_width = half_side * plot_area.width / shorter_side_px
             half_height = half_side * plot_area.height / shorter_side_px
 
+            # Set the limits
             self.ax.set_xlim(pose.x - half_width, pose.x + half_width)
             self.ax.set_ylim(pose.y - half_height, pose.y + half_height)
 
         # Keep the map's orientation fixed while the CyBot moves, and circles round
         self.ax.set_aspect('equal')
 
+        # Draw onto the plot
         self.dataPlot.draw()
+        
+        return
+
+    
+    # ------------------------ Helpers -------------------------
+    
+    # Send manual command to CyBot. True if successful
+    def send_manual(self, cmd:bytes) -> bool:
+        # The manual controls only work in manual mode
+        if self.state.auto_mode:
+            self.statusState.set("Switch to MANUAL to use the controls")
+            return False
+
+        # If we can't send a command because we're already waiting on a acknowledgment from the cybot
+        # Then show a busy message on the status line
+        if not self.cybot.send_command(cmd):
+            self.statusState.set("Busy, waiting on the last command")
+            return False
+
+        # Show message on the status line
+        self.statusState.set("Waiting for the CyBot...")
+        
+        return True
 
 
-    # Helpers
+    # Get a step size in mm from the step size field as an int
+    # Shows a status message if the field is invalid and returns None
+    def get_step_mm(self) -> int | None:
+        # Read the step size field, or say why it can't be used
+        try:
+            step_mm = int(self.stepState.get())
+        except ValueError:
+            self.statusState.set("Step size must be a whole number of mm")
+            return None
 
+        if not MIN_MOVE_MM <= step_mm <= MAX_MOVE_MM:
+            self.statusState.set(f"Step size must be between {MIN_MOVE_MM} and {MAX_MOVE_MM} mm")
+            return None
+
+        return step_mm
+    
+    # Set the current map zoom
     def set_zoom(self, zoom:int) -> None:
         # Stay between showing the whole map and the closest zoom
         self.zoom = max(MIN_ZOOM, min(MAX_ZOOM, zoom))
         self.__update_plot()
 
+    # Bind key to a handler as long as it's not in a text entry or spinbox
     def bind_key(self, key:str, handler:Callable) -> None:
         # Key presses in a text field are typing, not driving
         def on_key(event):
@@ -709,7 +845,8 @@ class ConductorUI:
             handler()
 
         self.root.bind(key, on_key)
-        
+    
+    # Handle click so that a user can click out of a text entry or spinbox (unfocus them)
     def handle_click(self, event:tk.Event):
         # Only shift focus away if the clicked widget is NOT an Entry or Spinbox
         # This makes sure that when you click out of a text field, the field gets unfocused
@@ -717,6 +854,7 @@ class ConductorUI:
             self.root.focus_set()
 
 
+# If this is the main file that's being executed, then create the window and start the main loop
 if __name__ == "__main__":
     root = tk.Tk()
     app = ConductorUI(root)

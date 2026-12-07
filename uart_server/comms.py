@@ -1,4 +1,6 @@
-"""Communication Protocol"""
+# comms.py
+# Name: Communication Manager
+# Created by: Max Miller
 from collections import deque
 import struct
 from comm_types import ObjectInfo, Pos
@@ -21,22 +23,29 @@ HEADER_SIZES = {
     0x86:	2,		# Map (Scan) reply
     0x88:	2,		# Get Objects reply		(+ object list on success)
     0x89:	2,		# Get Distance reply	(+ float on success)
-    0x96:   2       # Get Arrived message reply
+    0x96:   2       # Get Arrived message reply   Added by: @mt-davies
 }
 
+
+# Class that controls the communication protocol with the CyBot
+# Acts a lot like a queue
 class CyBotComms:
+    # constructor that creates the internal queue and current byte section
     def __init__(self) -> None:
         self.__queue: deque[bytearray] = deque()
         self.__cur_section: bytearray = bytearray()
 
 
+    # Load bytes message adding it into the cur_section
     def load_msg(self, data:bytes) -> None:
+        # Loop through each byte
         for byte in data:
 
             # Ignore stray bytes until we see the start of a known message
             if len(self.__cur_section) == 0 and byte not in HEADER_SIZES:
                 continue
-
+            
+            # Add the byte the the current section array
             self.__cur_section.append(byte)
 
             # Once we have the whole message, queue it and start the next one
@@ -45,6 +54,7 @@ class CyBotComms:
                 self.__cur_section.clear()
     
 
+    # Get the expected size in bytes of a message
     def __expected_size(self) -> int:
         msg = self.__cur_section
         cmdId = msg[0]
@@ -83,30 +93,36 @@ class CyBotComms:
 
         # [0x89] [Status] [Distance]
         if cmdId == 0x89:
-            return 2 + 4
+            return 6
 
         return HEADER_SIZES[cmdId]
     
+    # Decode an object list
     def __decode_object_list(self, data:bytearray) -> list[ObjectInfo]:
         # [Object Count (2 bytes)] [Object list]
         count = struct.unpack('<H', data[0:2])[0]
 
         objs = []
+        
+        # Loop through each object and decode it
         for i in range(count):
             start = 2 + (ObjectInfo.size() * i)
             objs.append(ObjectInfo.decode(data[start : start + ObjectInfo.size()]))
 
         return objs
     
+    # Get the next command in the queue, and remove it from the queue
     def next(self) -> bytearray:
         return self.__queue.popleft()
 
+    # Get the next command in the queue without removing it
     def peek(self) -> bytearray:
         try:
             return self.__queue[0]
         except:
             return bytearray()
 
+    # Peek at the next command id
     def peek_cmd(self) -> int:
         # Nothing queued, so there's no command to peek at
         if self.empty():
@@ -114,9 +130,11 @@ class CyBotComms:
 
         return self.peek()[0]
 
+    # Checks if the queue is empty
     def empty(self) -> bool:
         return len(self.__queue) == 0
 
+    # decodes a bytearray into a python tuple representing each of the values including the command ID
     def decode(self, cmd:bytearray) -> tuple:
         # print("Decoding command: ", cmd.hex(' ').upper())
         cmdId = cmd[0]
@@ -124,7 +142,6 @@ class CyBotComms:
         # [0x10] [Bumper] [X] [Y] [HEADING]
         if cmdId == 0x10:
             c, b, x, y, a = struct.unpack('<BBfff', cmd)
-            # print(f"Bumper Event -> {b} {x} {y} {a}")
             return struct.unpack('<BBfff', cmd)
 
         # [0x11] [X] [Y] [HEADING]
@@ -190,52 +207,62 @@ class CyBotComms:
 
         return 0,
 
+    # Decode the next thing in the queue
     def decode_next(self) -> tuple:
         return self.decode(self.next())
 
 
     # Conductor -> CyBot commands
 
+    # Encodes a move relative command
     @classmethod
     def encode_move_relative(cls, distance_mm:int) -> bytes:
         # [0x01] [Distance in mm] (signed short)
         return struct.pack('<Bh', 0x01, distance_mm)
 
+    # Encodes a turn relative command
     @classmethod
     def encode_turn_relative(cls, degrees:int) -> bytes:
         # [0x02] [Turn in degrees] (signed short)
         return struct.pack('<Bh', 0x02, degrees)
 
+    # Encode a move to command using the position encode method
     @classmethod
     def encode_move_to(cls, pos:Pos) -> bytes:
         # [0x03] [X] [Y] [HEADING]
         return bytes([0x03]) + pos.encode()
 
+    # Encode a return home command
     @classmethod
     def encode_return_home(cls) -> bytes:
         # [0x04]
         return bytes([0x04])
 
+    # Encode a get position command
     @classmethod
     def encode_get_position(cls) -> bytes:
         # [0x05]
         return bytes([0x05])
 
+    # Encode a start scan command
     @classmethod
     def encode_scan(cls) -> bytes:
         # [0x06]
         return bytes([0x06])
 
+    # Encode get objects command
     @classmethod
     def encode_get_objects(cls) -> bytes:
         # [0x08]
         return bytes([0x08])
 
+    # Encode get distance ahead command
     @classmethod
     def encode_get_distance(cls) -> bytes:
         # [0x09]
         return bytes([0x09])
 
+    # Encode send done command
     @classmethod
     def encode_send_done(cls) -> bytes: 
         # [0x67]
@@ -244,6 +271,7 @@ class CyBotComms:
 
     # Conductor -> CyBot update acknowledgements
 
+    # Encode acknowledgement message
     @classmethod
     def encode_ack(cls, updateId:int, status:int = STATUS_SUCCESS) -> bytes:
         # [0x90 - 0x93] [Status], the ack ID is the update ID + 0x80
@@ -251,6 +279,8 @@ class CyBotComms:
 
 
 
+# Testing Communication handling
+# Only runs if this file is being directly executed
 if __name__ == "__main__":
     test = CyBotComms()
 
