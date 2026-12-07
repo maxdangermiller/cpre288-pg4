@@ -1,3 +1,7 @@
+# cybot_uart.py
+# Name: CyBot UART Handler
+# Author: Max Miller
+
 import socket
 import threading
 import queue
@@ -18,20 +22,31 @@ REPLY_TIMEOUTS_S = {
 }
 
 
+# UART Handling class
 class CybotUART:
+    
+    # Constructor that sets the host and port to use
     def __init__(self, host, port):
 
+        # Configure host and port
         self.HOST = host
         self.PORT = port
 
+        # Set initial state to the origin in manual mode
         self.cybot_pos = (0, 0, 0)
         self.auto_mode = False
         
+        # Create reference to the Communication handler
         self.comms = CyBotComms()
+        
+        # Create message queues 
         self.updates = queue.Queue()
         self.replies = queue.Queue()
 
+        # Create socket instance variable
         self.cybot_socket = None
+        
+        # Create the socket busy instance variable
         self.busy = False
 
         # The reply we're waiting for, and when to stop waiting for it
@@ -41,11 +56,17 @@ class CybotUART:
         # Both the UI thread and the listener thread send, so only let one send at a time
         self.send_lock = threading.Lock()
 
-    """Background task that waits for and handles new server messages."""
+    # Background task that waits for and handles new server messages
+    # Runs in a thread so it can receive messages quickly
     def receive_messages(self):
+        # Runs forever
         while True:
+            # Try to receive any new bytes
             try:
+                # Require socket to have been initialized
                 assert self.cybot_socket is not None
+                
+                # receive up to 1024 bytes
                 raw = self.cybot_socket.recv(1024)
             except (ConnectionResetError, OSError):
                 break
@@ -53,13 +74,17 @@ class CybotUART:
             # An empty read means the CyBot closed the connection
             if not raw:
                 break
-
+            
+            # Load the message from the raw bytes
             self.comms.load_msg(raw)
 
+            # Loop through each message, decode it, and handle it
             while not self.comms.empty():
                 self.handle_msg(self.comms.decode_next())
-                
+    
+    # Handle a message tuple provided by Comms:decode() or Comms:decode_next()
     def handle_msg(self, msg:tuple):
+        # Command ID is always the first value in the tuple
         cmdId = msg[0]
 
         # Updates (0x10 - 0x14): hand to the conductor, then acknowledge right away
@@ -76,24 +101,32 @@ class CybotUART:
 
         self.replies.put(msg)
 
+    # Send command to CyBot
     def send_command(self, cmd:bytes) -> bool:
-        # Only one command can be in flight at a time
+        # Only one command can be sent at a time
         if self.busy:
             return False
 
         self.busy = True
 
-        # The reply ID is the command ID + 0x80
-
+        # If the command is 67, expect a reply of 0x96
+        # because we think 67 is funny, so it needs to be special
         if (cmd[0] == 0x67):
             self.expected_reply = 0x96
+            
+        # Otherwise the reply ID is the command ID + 0x80
         else:
             self.expected_reply = cmd[0] + 0x80
+            
+        # Set the deadline for this command's reply
         self.reply_deadline = time.monotonic() + REPLY_TIMEOUTS_S[cmd[0]]
 
+        # Send the bytes over the socket
         self.__send_bytes(cmd)
+        
         return True
 
+    # Check if there is a timeout of an expected reply
     def check_timeout(self) -> bool:
         # Nothing in flight, so nothing can time out
         if not self.busy:
@@ -108,30 +141,47 @@ class CybotUART:
         self.expected_reply = None
         return True
 
+    # Send bytes over socket
     def __send_bytes(self, data:bytes):
+        # This makes sure only one thread attempts to send at one time. 
+        # Otherwise you get overlap
         with self.send_lock:
+            # Make sure socket has been initialized
             assert self.cybot_socket is not None
+            
+            # Send all the bytes over the socket
             self.cybot_socket.sendall(data)
 
+    # Connect to the socket
     def connect(self):
+        # Initialize the socket
         self.cybot_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.cybot_socket.connect((self.HOST, self.PORT))
 
+        # Start the listening thread
         self.listener_thread = threading.Thread(target=self.receive_messages)
         self.listener_thread.daemon = True  # Allows thread to exit when main program closes
         self.listener_thread.start()
 
+    # Stop the socket
     def close(self):
         if self.cybot_socket:
             self.cybot_socket.close()
+            
+        # TODO: Stop the listening thread using threading.Event(), as suggested by w3 article
+        return
 
+    # Check if the cybot is in auto mode
     def isAutoMode(self) -> bool:
         return self.auto_mode
 
+    # Get the CyBot's position in the form of a tuple of floats
     def getCyBotPos(self) -> tuple[float, float, float]:
         return self.cybot_pos
 
 
+# Testing UART connection
+# Only runs if this file is being directly executed
 if __name__ == "__main__":
 
     # cybot = CybotUART("192.168.1.1", 288)
